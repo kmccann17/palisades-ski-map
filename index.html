@@ -1164,16 +1164,13 @@ function loadDEM(z=DEMZ, bb=BBOX){
   const y0=Math.floor(lat2y(bb[2],z)), y1=Math.floor(lat2y(bb[0],z));
   const jobs=[];
   for (let x=x0;x<=x1;x++) for (let y=y0;y<=y1;y++) jobs.push(new Promise(res=>{
-    const img=new Image(); img.crossOrigin='anonymous';
-    img.onload=()=>{
+    loadImg(`https://api.mapbox.com/v4/mapbox.terrain-rgb/${z}/${x}/${y}.pngraw?access_token=${token}`).then(img=>{ if (!img) return res();
       const c=document.createElement('canvas'); c.width=c.height=256;
       const g=c.getContext('2d',{willReadFrequently:true}); g.drawImage(img,0,0);
       const d=g.getImageData(0,0,256,256).data, e=new Float32Array(65536);
       for (let i=0;i<65536;i++) e[i]=-10000+(d[i*4]*65536+d[i*4+1]*256+d[i*4+2])*0.1;
       tiles.set(z+'/'+x+'/'+y,e); res();
-    };
-    img.onerror=()=>res();
-    img.src=`https://api.mapbox.com/v4/mapbox.terrain-rgb/${z}/${x}/${y}.pngraw?access_token=${token}`;
+    });
   }));
   return Promise.all(jobs);
 }
@@ -1309,7 +1306,10 @@ const comp=(()=>{
 
 const BLOCK=3; // 3×3 satellite tiles (@2x) per canvas source
 const snow={blocks:[], on:true, view:'photo', depth:+document.getElementById('depth').value, trees:[], rocks:[]};
-function loadImg(src){ return new Promise(res=>{ const i=new Image(); i.crossOrigin='anonymous'; i.onload=()=>res(i); i.onerror=()=>res(null); i.src=src; }); }
+// a tile that fails is retried with a cache-busting parameter: browsers can keep serving a 403 cached from before
+// a domain was added to the token's URL restrictions, which would otherwise leave holes in the snow
+function loadImg(src,tries=3){ return new Promise(res=>{ const i=new Image(); i.crossOrigin='anonymous'; i.onload=()=>res(i);
+  i.onerror=()=>{ if (tries>1) setTimeout(()=>loadImg(src.replace(/&cb=\d+/,'')+'&cb='+Date.now(),tries-1).then(res),400*(4-tries)); else res(null); }; i.src=src; }); }
 
 async function bakeBlock(R,bx,by,nx,ny){
   const W=nx*512, H=ny*512, z=R.satz, toDem=2**(z-R.demz);
