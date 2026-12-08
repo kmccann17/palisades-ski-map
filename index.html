@@ -23,6 +23,16 @@
   #sideTog svg{transition:transform .25s ease}
   #app.collapsed #sideTog svg{transform:rotate(180deg)}
   #map{flex:1;position:relative}
+  /* startup: hold the camera inside a cloud bank while imagery, snow and trees load, then dive through it */
+  #intro{position:absolute;inset:0;z-index:9;cursor:pointer;overflow:hidden}
+  #intro canvas{position:absolute;inset:0;width:100%;height:100%}
+  #intro .cap{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);text-align:center;color:#2c3a4f;transition:opacity .6s;pointer-events:none}
+  #intro .cap b{display:block;font-size:26px;font-weight:700;letter-spacing:.02em;text-shadow:0 1px 12px rgba(255,255,255,.8)}
+  #intro .cap span{display:block;margin-top:6px;font-size:13px;opacity:.75;min-height:18px}
+  #intro .bar{width:200px;height:3px;margin:12px auto 0;border-radius:3px;background:rgba(44,58,79,.15);overflow:hidden}
+  #intro .bar i{display:block;height:100%;width:0;background:#3a86ff;border-radius:3px}
+  #intro .skip{display:block;margin-top:14px;font-size:11px;opacity:.45}
+  #intro.night .cap{color:#dfe7f2} #intro.night .cap b{text-shadow:0 1px 12px rgba(0,0,0,.6)} #intro.night .bar{background:rgba(255,255,255,.15)}
   .brand{display:flex;align-items:center;gap:8px;font-weight:650;font-size:15px;letter-spacing:.2px}
   .brand i{width:10px;height:10px;border-radius:50%;background:var(--accent);box-shadow:0 0 10px var(--accent)}
   .sub{color:var(--muted);font-size:11.5px;margin:2px 0 6px 18px}
@@ -300,6 +310,7 @@
       <div class="list">
       <label class="row"><div>3D snowy forest<small>~170k firs from the imagery</small></div><span class="tog"><input type="checkbox" data-fx="forest" checked><span></span></span></label>
       <label class="row"><div>Rock outcrops<small>Cliff bands that bury with deep snow</small></div><span class="tog"><input type="checkbox" data-fx="rocks" checked><span></span></span></label>
+      <label class="row"><div>Moguls<small>Bump fields on steep open faces</small></div><span class="tog"><input type="checkbox" data-fx="moguls" checked><span></span></span></label>
       <label class="row"><div>Lift towers &amp; cabins<small>Sagging cables, moving chairs</small></div><span class="tog"><input type="checkbox" data-fx="lifts" checked><span></span></span></label>
       <label class="row"><div>Skiers<small>Traffic flowing down runs</small></div><span class="tog"><input type="checkbox" data-fx="skiers" checked><span></span></span></label>
       </div>
@@ -321,6 +332,7 @@
 
   <div id="map">
     <button class="fl" id="sideTog" title="Hide panel ( \ )" aria-label="Toggle side panel"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="m15 18-6-6 6-6"/></svg></button>
+    <div id="intro"><canvas></canvas><div class="cap"><b>Palisades Tahoe</b><span id="introMsg">Flying in over the Sierra…</span><div class="bar"><i id="introBar"></i></div><span class="skip">click to skip</span></div></div>
     <div class="fl" id="loading">Loading runs &amp; lifts…</div>
     <div class="fl" id="legend">
       <div class="li"><span class="sym" id="lg-easy"></span>Easier</div>
@@ -512,39 +524,111 @@ async function loadOSM(){
 let map, data, hoverId=null, selected=null;
 const state = {diff:{easy:true,int:true,adv:true,exp:true}, view:'photo', light:'day'};
 
+// ---------- startup: through the clouds ----------
+// The map loads in stages (imagery, runs, a ~6 s snow bake, trees/rocks, then the wider basin). Rather than show
+// that happening, the camera waits at the final view inside a cloud bank, drifting slowly forward, and only dives
+// through once the resort is ready (or after a hard cap, or on click).
+const Intro={on:true, phase:'wait', t0:performance.now(), flags:{}, nearP:0, prog:0, tilesOK:0, puffs:[], spr:[], fog:1, rt:0};
+Intro.flag=k=>{ Intro.flags[k]=true; };
+Intro.done=()=>{ const el=document.getElementById('intro'); if (el) el.remove(); Intro.on=false; Intro.phase='off'; };
+function introSetup(){
+  const el=document.getElementById('intro'); if (!el) return;
+  const night=state.light==='night', dusk=state.light==='dusk'||state.light==='dawn';
+  Intro.pal=night?{top:'#0d1626',bot:'#24324a',lit:[150,165,190],sh:[40,52,74]}:dusk?{top:'#c8b7c9',bot:'#f1cfb4',lit:[255,244,236],sh:[176,160,178]}:{top:'#7fa3cc',bot:'#dce6f1',lit:[255,255,255],sh:[140,160,188]};
+  if (night) el.classList.add('night');
+  Intro.cv=el.querySelector('canvas'); Intro.ctx=Intro.cv.getContext('2d');
+  // three cloud sprites: clustered soft lobes, sunlit on top, shaded underneath
+  for (let v=0;v<3;v++){
+    const c=document.createElement('canvas'); c.width=c.height=256; const g=c.getContext('2d'), P=Intro.pal;
+    for (let k=0;k<9;k++){
+      const a=Math.random()*6.28, d=Math.random()*55, x=128+Math.cos(a)*d*1.3, y=140+Math.sin(a)*d*0.55, r=50+Math.random()*40;
+      const gr=g.createRadialGradient(x,y-r*0.35,r*0.1,x,y,r);
+      gr.addColorStop(0,`rgba(${P.lit},0.95)`); gr.addColorStop(0.55,`rgba(${P.lit.map((l,i)=>Math.round(l*0.55+P.sh[i]*0.45))},0.75)`); gr.addColorStop(1,`rgba(${P.sh},0)`);
+      g.fillStyle=gr; g.beginPath(); g.arc(x,y,r,0,7); g.fill();
+    }
+    Intro.spr.push(c);
+  }
+  const spawn=(p,far)=>{ p.x=(Math.random()-0.5)*2.6; p.y=(Math.random()-0.5)*1.5+0.1; p.z=far?2.6+Math.random()*0.8:0.25+Math.random()*3; p.r=0.45+Math.random()*0.55; p.s=(Math.random()*3)|0; p.dead=false; return p; };
+  Intro.spawn=spawn; for (let i=0;i<80;i++) Intro.puffs.push(spawn({},false));
+  Intro.reduce=matchMedia('(prefers-reduced-motion: reduce)').matches;
+  el.addEventListener('click',()=>introGo('skip'));
+  Intro.last=performance.now(); requestAnimationFrame(introFrame);
+}
+function introGo(why){
+  if (Intro.phase!=='wait' || !map) return; Intro.phase='lift'; Intro.why=why; Intro.lt=performance.now();
+  // pop up above the cloud deck (tiles at that height are few and load fast), then dive back down to the resort
+  const A=AREAS.palisades; map.jumpTo({center:[A.center[0]+0.012,A.center[1]-0.018], zoom:A.zoom-1.6, pitch:48, bearing:A.bearing+28});
+}
+function introFrame(now){
+  if (!Intro.on) return;
+  const dt=Math.min(0.05,(now-Intro.last)/1000); Intro.last=now; const el=document.getElementById('intro'), cv=Intro.cv, g=Intro.ctx;
+  const W=el.clientWidth, H=el.clientHeight, dpr=Math.min(1.5,devicePixelRatio||1);
+  if (cv.width!==Math.round(W*dpr)){ cv.width=Math.round(W*dpr); cv.height=Math.round(H*dpr); }
+  const el_t=now-Intro.t0, F=Intro.flags;
+  // readiness: imagery + runs + the resort's snow/trees/rocks, and every visible tile in; the basin if it's quick
+  if (map && (Intro.rt+=dt)>0.25){ Intro.rt=0; Intro.tilesOK=map.loaded&&map.areTilesLoaded()?Intro.tilesOK+1:0; }
+  const target=Math.min(1,(F.style?0.08:0)+(F.data?0.1:0)+0.55*(F.near?1:Intro.nearP)+(F.far?0.12:0)+(Intro.tilesOK>1?0.15:0));
+  Intro.prog+=(target-Intro.prog)*Math.min(1,dt*3); const bar=document.getElementById('introBar'); if (bar) bar.style.width=(Intro.prog*100).toFixed(1)+'%';
+  if (Intro.phase==='wait' && ((F.style&&F.data&&F.near&&Intro.tilesOK>1&&(F.far||el_t>9000)) || el_t>16000)) introGo('ready');
+  if (Intro.phase==='lift' && ((map.areTilesLoaded()&&now-Intro.lt>400) || now-Intro.lt>1600)){
+    Intro.phase='reveal'; Intro.rv=now; fly('palisades',5200);
+    // a fresh bank of cloud just ahead, spread wide so it streams past the edges as we dive
+    Intro.puffs.forEach((p,k)=>{ if (k>=34){ p.dead=true; return; } Intro.spawn(p,false); p.z=0.4+Math.random()*2.0; p.r*=0.8; const a=Math.random()*6.28, d=0.55+Math.random()*1.0; p.x=Math.cos(a)*d*1.35; p.y=Math.sin(a)*d*0.85; });
+    el.querySelector('.cap').style.opacity=0; el.style.pointerEvents='none';
+  }
+  const rv=Intro.phase==='reveal'?(now-Intro.rv)/1000:0;
+  if (Intro.phase==='reveal'){ Intro.fog=Math.max(0,1-Math.max(0,rv-0.15)/0.7); if (rv>3.0 || Intro.reduce&&rv>1.2) return Intro.done(); }
+  // camera speed through the deck: a slow drift while loading, then a dive
+  const v=Intro.phase==='reveal'?(Intro.reduce?0:0.6+Math.min(2.6,rv*rv*1.8)):0.11;
+  g.setTransform(dpr,0,0,dpr,0,0); g.clearRect(0,0,W,H);
+  if (Intro.fog>0){ const P=Intro.pal, gr=g.createLinearGradient(0,0,0,H); gr.addColorStop(0,P.top); gr.addColorStop(1,P.bot); g.globalAlpha=Intro.fog; g.fillStyle=gr; g.fillRect(0,0,W,H); }
+  const f=Math.min(W,H)*0.85, cx=W/2, cy=H*0.46; Intro.puffs.sort((a,b)=>b.z-a.z);
+  for (const p of Intro.puffs){
+    if (p.dead) continue; p.z-=v*dt; p.x+=0.012*dt;
+    if (p.z<0.08){ if (Intro.phase==='wait') Intro.spawn(p,true); else { p.dead=true; continue; } }
+    const sz=p.r/p.z*f, sx=cx+p.x/p.z*f, sy=cy+p.y/p.z*f;
+    let a=Math.min(1,(3.4-p.z)/0.8)*Math.min(1,(p.z-0.08)/0.3); if (Intro.phase==='reveal') a*=Math.max(0,Math.min(1,(2.9-rv)/1.2));
+    if (a<=0.01 || sx+sz<0 || sx-sz>W || sy+sz<0 || sy-sz>H) continue;
+    g.globalAlpha=a; g.drawImage(Intro.spr[p.s],sx-sz,sy-sz*0.75,sz*2,sz*1.5);
+  }
+  g.globalAlpha=1; requestAnimationFrame(introFrame);
+}
+
 function start(){
   mapboxgl.accessToken = token;
   map = new mapboxgl.Map({
     container:'map', style:'mapbox://styles/mapbox/standard-satellite',
-    ...AREAS.overview, center:[-120.26,39.19], zoom:12.2, pitch:55, bearing:-90,
+    ...AREAS.palisades, // load the tiles the intro will land on while the clouds hide it
     maxPitch:85, antialias:true, hash:false,
     config:{basemap:{lightPreset:'day',showRoadLabels:false,showPointOfInterestLabels:false,showTransitLabels:false,showPlaceLabels:false}}
   });
   map.on('error', e => {
     const msg=String(e.error&&e.error.message);
-    if (msg.match(/401|token/i)){ localStorage.removeItem('mbx_token'); document.getElementById('token').style.display='grid'; }
+    if (msg.match(/401|token/i)){ Intro.done(); localStorage.removeItem('mbx_token'); document.getElementById('token').style.display='grid'; }
     else console.error('[map]', msg);
   });
   map.on('style.load', onStyle);
+  introSetup();
 }
 
 function onStyle(){
-  map.addSource('dem',{type:'raster-dem',url:'mapbox://mapbox.mapbox-terrain-dem-v1',tileSize:512,maxzoom:14});
+  // Mapbox now refuses the terrain-dem-v1 TileJSON when GL asks with ?secure (403), and its raw tiles decode wrong
+  // without it, so the 3D surface comes straight from terrain-rgb: the same tiles our own DEM is sampled from,
+  // which also keeps lifts, trees, rocks and skiers seated exactly on the rendered ground.
+  const DEM_SRC=()=>({type:'raster-dem',tiles:[`https://api.mapbox.com/v4/mapbox.terrain-rgb/{z}/{x}/{y}.pngraw?access_token=${token}`],tileSize:256,maxzoom:15,encoding:'mapbox'});
+  map.addSource('dem',DEM_SRC());
   map.setTerrain({source:'dem',exaggeration:1.3});
-  map.addSource('hs',{type:'raster-dem',url:'mapbox://mapbox.mapbox-terrain-dem-v1',tileSize:512,maxzoom:14});
+  map.addSource('hs',DEM_SRC());
   map.addLayer({id:'relief',type:'hillshade',source:'hs',slot:'bottom',layout:{visibility:'none'},
     paint:{'hillshade-exaggeration':0.85,'hillshade-shadow-color':'#33405a','hillshade-highlight-color':'#ffffff','hillshade-accent-color':'#5a6b8a','hillshade-illumination-direction':315}});
   map.addLayer({id:'reliefbg',type:'background',slot:'bottom',layout:{visibility:'none'},paint:{'background-color':'#c9cdd2','background-emissive-strength':0.6}},'relief');
 
   map.setFog(WINTER_FOG.day);
 
-  loadOSM().then(osm => { data = osmToGeo(osm); addData(); document.getElementById('loading').style.display='none'; })
+  loadOSM().then(osm => { data = osmToGeo(osm); addData(); Intro.flag('data'); document.getElementById('loading').style.display='none'; })
     .catch(err => { document.getElementById('loading').textContent = 'Runs unavailable: '+err.message; });
 
-  // fly in once the first tiles are up. Snowfall and the 3D effects repaint every frame, so the map may never go
-  // fully idle: fall back to a short timer so the intro always runs.
-  let introDone=false; const intro=()=>{ if (introDone) return; introDone=true; fly('palisades', 4500); };
-  map.once('idle', intro); setTimeout(intro, 2500);
+  Intro.flag('style'); // the cloud intro (introFrame) decides when to fly in
   map.on('rotate',()=>{ const c=document.getElementById('compass'); if (c) c.style.transform=`rotate(${-map.getBearing()}deg)`; });
 }
 
@@ -945,7 +1029,7 @@ document.querySelectorAll('[data-l]').forEach(inp=>inp.onchange=()=>{
   if (l==='lifts') vis(['lift-shadow','lift-line','lift-ends','lift-hit','lift-names'],on);
   if (l==='peaks') togglePeaks(on);
   if (l==='cams'){ vis(['cam-cone','cam-cone-edge'],on); camMarkers.forEach(m=>m.getElement().style.display=on?'flex':'none'); if(!on) closeCam(); }
-  if (l==='town') vis(['lot-bank','lot','road-bank','road','road-mark','road-label','bldg','bldg-roof'],on);
+  if (l==='town'){ vis(['lot-bank','lot','road-bank','road','road-mark','road-label','bldg','bldg-roof'],on); if (fx.ready) applyVis(); }
   if (l==='snow') setSnow(on);
 });
 // 0 up to a typical year, 1 at the top of the slider (same curve as the compositor's smoothstep(75,150));
@@ -1069,7 +1153,7 @@ const LIFT_SPEC = {
   gondola:   {span:160, towerH:20, gauge:3.2, spacing:55, speed:5.5, carrier:'gondola'},
   cable_car: {span:650, towerH:28, gauge:7.0, spacing:0,  speed:10,  carrier:'tram'},
 };
-const fx = { on:{lifts:true, skiers:true, clouds:true, forest:true, rocks:true}, speed:1, ex:1.3, light:'day', ready:false, t:0, last:performance.now() };
+const fx = { on:{lifts:true, skiers:true, clouds:true, forest:true, rocks:true, moguls:true}, speed:1, ex:1.3, light:'day', ready:false, t:0, last:performance.now() };
 
 // ---------- DEM sampling (Mapbox Terrain-RGB, z14 ≈ 7.5 m/px) ----------
 const tiles = new Map();
@@ -1114,7 +1198,8 @@ const smooth=(a,b,x)=>{ const t=Math.min(1,Math.max(0,(x-a)/(b-a))); return t*t*
 const elevFactor=z=>Math.min(1.4,Math.max(0.6,1+(z-MID_M)/900*0.45));
 const depthFactor=(z,north,slope)=> elevFactor(z)*(1+0.12*north)*(1-0.75*smooth(48,68,slope));
 const yieldUI=()=>new Promise(r=>setTimeout(r,0));
-const status=t=>{ const el=document.getElementById('loading'); el.style.display=t?'block':'none'; if (t) el.textContent=t; };
+const status=t=>{ const el=document.getElementById('loading'); el.style.display=t?'block':'none'; if (t) el.textContent=t;
+  const im=document.getElementById('introMsg'); if (im && Intro.phase==='wait' && t) im.textContent=t.replace(/\s*\d+%$/,'').replace('(resort)','').replace(/\s+…/,'…'); };
 const FAR_BBOX=[38.99,-120.62,39.42,-119.93];
 const REGIONS=[
   {name:'resort', bbox:BBOX, satz:15, demz:14, feather:0.45, march:170, forest:true},
@@ -1296,7 +1381,7 @@ async function buildRegion(R, beforeId){
     const before = beforeId && map.getLayer(beforeId) ? beforeId : undefined;
     map.addLayer({id:b.sid,type:'raster',source:b.sid,slot:'bottom',layout:{visibility:snowVisible()?'visible':'none'},
       paint:{'raster-fade-duration':0,'raster-resampling':'linear','raster-emissive-strength':SNOW_GLOW[fx.light]}}, before);
-    snow.blocks.push(b); done++;
+    snow.blocks.push(b); done++; if (R===REGIONS[0]) Intro.nearP=done/blocks.length;
     await yieldUI();
   }
 }
@@ -1305,11 +1390,11 @@ async function buildSnow(){
   const near=REGIONS[0], far=REGIONS[1];
   await buildRegion(near);
   buildForest(); // trees were sampled while the resort was baked
-  buildRocks();
+  buildRocks(); buildMoguls(); Intro.flag('near');
   status('Loading the Tahoe basin…');
   await loadDEM(far.demz, far.bbox);
   await buildRegion(far, snow.blocks[0].sid); // slide the basin layers beneath the resort layers
-  status('');
+  status(''); Intro.flag('far');
 }
 
 let compRaf=0, pauseT=0;
@@ -1319,7 +1404,7 @@ function recomposite(){
     for (const b of snow.blocks) comp.draw(b,snow.depth);
     for (const b of snow.blocks) map.getSource(b.sid)?.play();
     clearTimeout(pauseT); pauseT=setTimeout(()=>snow.blocks.forEach(b=>map.getSource(b.sid)?.pause()),250);
-    updateForestSnow(); updateRockSnow(); map.triggerRepaint();
+    updateForestSnow(); updateRockSnow(); updateMogulSnow(); map.triggerRepaint();
   });
 }
 // ---- live snow depth ----------------------------------------------------------------------------------------
@@ -1455,6 +1540,104 @@ function snowShell(g0){
     p=q; }
   const g=new THREE.BufferGeometry(); g.setAttribute('position',new THREE.BufferAttribute(p,3)); g.setIndex(idx); g.computeVertexNormals();
   return g;
+}
+// ---------- moguls ----------
+// A dozen bump fields scattered over the steep, open faces of the expert terrain: irregular patches (60-180 m,
+// stretched down the fall line) seeded near the black runs but not drawn along them, kept out of the trees and off
+// the cliffs. Staggered ~4 m bumps tilted onto the slope with a steeper downhill face. A fixed seed keeps the
+// fields in the same places every visit. No bumps on bare ground; fresh snow in an epic year softens and fills them.
+const mogul={mesh:null, geo:null, hU:{value:0}, ll:null, sink:null};
+function mogulGeometry(){
+  const g=new THREE.SphereGeometry(1,16,8,0,Math.PI*2,0,Math.PI/2); g.rotateX(Math.PI/2); // dome, top on +z
+  const P=g.attributes.position.array;
+  const C=[];
+  for (let i=0;i<P.length;i+=3){ const z=P[i+2]; P[i+1]+=0.32*z*(1-z); P[i+2]=Math.pow(z,0.8); // lean the crest downhill (+y)
+    const k=Math.min(1,Math.max(0,z/0.6)), w=k*k*(3-2*k); C.push(0.86+0.14*w, 0.9+0.1*w, 0.96+0.04*w); } // cool blue-grey troughs, white crests
+  g.setAttribute('color',new THREE.Float32BufferAttribute(C,3)); g.computeVertexNormals(); return g;
+}
+function buildMoguls(){
+  if (!O || !data?.runs) return;
+  clearGroup(groups.moguls); mogul.geo=mogul.geo||mogulGeometry(); mogul.zones=[];
+  if (!townIdx) buildTownIndex();
+  let seed=20261208; const rnd=()=>{ seed=(seed+0x6D2B79F5)|0; let t=Math.imul(seed^seed>>>15,1|seed); t=t+Math.imul(t^t>>>7,61|t)^t; return ((t^t>>>14)>>>0)/4294967296; };
+  const slopeAt=(x,y)=>{ const gx=(groundXY(x+3,y)-groundXY(x-3,y))/6, gy=(groundXY(x,y+3)-groundXY(x,y-3))/6; return [Math.atan(Math.hypot(gx,gy))*180/Math.PI,gx,gy]; };
+  // ~10 m cells holding a tree: bumps only form on open slopes
+  const z15=2**15, TC=0.0001, trees=new Set(), tr=snow.trees||[];
+  for (let i=0;i<tr.length;i+=3){ const lon=tr[i]/z15*360-180, lat=Math.atan(Math.sinh(Math.PI*(1-2*tr[i+1]/z15)))*180/Math.PI; trees.add(Math.floor(lon/TC)+','+Math.floor(lat/TC)); }
+  const inTrees=(lon,lat)=>trees.has(Math.floor(lon/TC)+','+Math.floor(lat/TC));
+  // candidate patch centres: steep open ground beside the black / expert runs
+  const cand=[];
+  for (const f of data.runs.features){ const p=f.properties;
+    if (p.area || f.geometry?.type!=='LineString' || (p.cls!=='adv'&&p.cls!=='exp')) continue;
+    for (const [lon,lat] of densify(f.geometry.coordinates,35)){
+      const [x0,y0]=local(lon,lat), a=rnd()*Math.PI*2, r=25+rnd()*70, x=x0+Math.cos(a)*r, y=y0+Math.sin(a)*r;
+      const [sl]=slopeAt(x,y), ll=toLL(x,y); if (sl<24 || sl>36 || inTrees(ll.lng,ll.lat) || onTown(ll.lng,ll.lat)) continue;
+      cand.push({x,y,score:Math.abs(sl-30)/6+rnd()});
+    }
+  }
+  cand.sort((a,b)=>a.score-b.score);
+  const patches=[];
+  for (const c of cand){ if (patches.length>=12) break; if (patches.every(p=>Math.hypot(p.x-c.x,p.y-c.y)>280)) patches.push(c); }
+  const M=[], LL=[], SK=[], n=new THREE.Vector3(), t=new THREE.Vector3(), fl=new THREE.Vector3(), m4=new THREE.Matrix4();
+  for (const P of patches){
+    const [,gx,gy]=slopeAt(P.x,P.y), gl=Math.hypot(gx,gy)||1, dx=-gx/gl, dy=-gy/gl;     // fall line in the map plane
+    const along=30+rnd()*60, across=20+rnd()*30, ph=rnd()*6.28;                        // half-lengths, m
+    mogul.zones.push({x:P.x,y:P.y,dx,dy,along,across});
+    for (let v=-along, row=0; v<=along; v+=4.8, row++) for (let u=-across+((row&1)?2.7:0)+(rnd()-0.5)*1.5; u<=across; u+=5.4){
+      if (rnd()<0.08) continue; // the odd gap where a bump got skied off
+      const ang=Math.atan2(v/along,u/across), edge=1+0.22*Math.sin(ang*3+ph)+0.12*Math.sin(ang*7+ph*2); // ragged outline
+      const rr=Math.hypot(u/across,v/along); if (rr>edge) continue;
+      const ju=u+(rnd()-0.5)*1.8, jv=v+(rnd()-0.5)*1.6, mx=P.x+(-dy)*ju+dx*jv, my=P.y+dx*ju+dy*jv;
+      const ll=toLL(mx,my); if (inTrees(ll.lng,ll.lat) || onTown(ll.lng,ll.lat)) continue;
+      const [sl,hx,hy]=slopeAt(mx,my); if (sl<18 || sl>40) continue;
+      const fade=1-Math.pow(rr/edge,4), h=(1.0+0.7*rnd())*(0.45+0.55*fade);              // bumps shrink toward the edges
+      n.set(-hx,-hy,1).normalize(); fl.set(-hx,-hy,0).normalize();
+      fl.addScaledVector(n,-fl.dot(n)).normalize(); t.crossVectors(fl,n).normalize();
+      const a=2.4+0.8*rnd(), b=2.0+0.6*rnd();
+      m4.makeBasis(t.clone().multiplyScalar(a), fl.clone().multiplyScalar(b), n.clone().multiplyScalar(h));
+      m4.setPosition(mx,my,groundXY(mx,my)-0.18*h); M.push(m4.clone()); LL.push(ll.lng,ll.lat); SK.push(0.18*h);
+    }
+  }
+  mogul.patches=patches.map(p=>{ const ll=toLL(p.x,p.y); return [+ll.lng.toFixed(5),+ll.lat.toFixed(5)]; });
+  if (!M.length) return;
+  const mat=new THREE.MeshLambertMaterial({color:0xffffff, emissive:0x1e232b, vertexColors:true});
+  mat.onBeforeCompile=sh=>{ sh.uniforms.uH=mogul.hU;
+    sh.vertexShader=sh.vertexShader.replace('void main() {','uniform float uH;\nvoid main() {').replace('#include <begin_vertex>','#include <begin_vertex>\ntransformed.z*=uH;'); };
+  const mesh=new THREE.InstancedMesh(mogul.geo,mat,M.length); M.forEach((m,i)=>mesh.setMatrixAt(i,m));
+  mesh.frustumCulled=false; mogul.mesh=mesh; mogul.ll=Float64Array.from(LL); mogul.sink=Float32Array.from(SK);
+  groups.moguls.add(mesh); updateMogulSnow(); snapMoguls(); applyVis();
+  if (!mogul.hooked){ mogul.hooked=true; let t1=0,t2=0; // terrain tiles keep refining after a move
+    map.on("moveend",()=>{ clearTimeout(t1); clearTimeout(t2); t1=setTimeout(snapMoguls,400); t2=setTimeout(snapMoguls,2000); }); }
+}
+// 1 m bumps vanish into the few-metre gap between our DEM and Mapbox's rendered terrain, whose detail also changes
+// with zoom: re-seat every bump on the rendered surface whenever the map settles.
+function snapMoguls(){
+  const m=mogul.mesh; if (!m || !groups.moguls.visible && fx.ready) return;
+  const a=m.instanceMatrix.array, L=mogul.ll; let moved=0;
+  for (let i=0;i<m.count;i++){ const h=map.queryTerrainElevation([L[i*2],L[i*2+1]]); if (h==null) continue;
+    const z=h-mogul.sink[i]; if (Math.abs(a[i*16+14]-z)>0.05){ a[i*16+14]=z; moved++; } }
+  if (moved){ m.instanceMatrix.needsUpdate=true; map.triggerRepaint(); }
+}
+// 0..1: how deep inside a bump field a point is (skiers switch to tight zipper-line turns in there)
+function mogulAt(x,y){
+  if (!mogul.zones || !fx.on.moguls || mogul.hU.value<0.05) return 0;
+  for (const z of mogul.zones){ const rx=x-z.x, ry=y-z.y; if (Math.abs(rx)>z.along+z.across || Math.abs(ry)>z.along+z.across) continue;
+    const v=rx*z.dx+ry*z.dy, u=-rx*z.dy+ry*z.dx, r=Math.hypot(u/z.across,v/z.along); if (r<1.1) return Math.min(1,(1.1-r)/0.3); }
+  return 0;
+}
+// signed sideways offset (m) that would carry a skier on the run line at (x,y), heading h, into a bump field beside it
+function mogulPull(x,y,h){
+  if (!mogul.zones || !fx.on.moguls || mogul.hU.value<0.05) return 0;
+  const cx=Math.cos(h), cy=Math.sin(h);
+  for (const z of mogul.zones){ const vx=z.x-x, vy=z.y-y, lon=vx*cx+vy*cy, lat=-vx*cy+vy*cx;
+    if (Math.abs(lat)>95 || lon<-z.along || lon>z.along+60) continue;       // ahead of us (or alongside), within reach
+    return Math.max(-70,Math.min(70,lat)); }
+  return 0;
+}
+function updateMogulSnow(){
+  const D=snow.depth, E=deepOf(D);
+  mogul.hU.value=D<6?0:smooth(6,40,D)*(1-0.55*E); // carved by mid-season; an epic dump fills the troughs
+  if (groups.moguls) groups.moguls.visible=fx.on.moguls && snow.on && mogul.hU.value>0.05 && map.getZoom()>13.4;
 }
 function updateRockSnow(){
   if (!rocks.geo) return;
@@ -1658,7 +1841,7 @@ function buildForest(){
     if (onTown(lon,lat)){ M.makeScale(0,0,0); mesh.setMatrixAt(k,M); continue; }
     const [x,y]=local(lon,lat), h=(0.65+t[j+2]*0.5)*(0.75+Math.random()*0.5); // denser canopy → taller stands
     const rad=3.2*h; // effective canopy radius at skier height
-    if (onPiste(x,y,rad*0.6)){ M.makeScale(0,0,0); mesh.setMatrixAt(k,M); continue; }
+    if (onPiste(x,y,rad*0.6) || inLandmarkClearing(x,y,rad)){ M.makeScale(0,0,0); mesh.setMatrixAt(k,M); continue; }
     { const key=Math.floor(x/TREE_CELL)*100003+Math.floor(y/TREE_CELL); (treeHash.get(key)||treeHash.set(key,[]).get(key)).push(x,y,rad); }
     q.setFromAxisAngle(Z,Math.random()*6.28); V.set(x,y,ground(lon,lat)-0.8); S.set(h*(0.85+Math.random()*0.3),h*(0.85+Math.random()*0.3),h);
     M.compose(V,q,S); mesh.setMatrixAt(k,M);
@@ -1702,7 +1885,7 @@ function at(path, d, out){ // position + heading on a resampled path
 const scene=new THREE.Scene(), camera=new THREE.Camera();
 const hemi=new THREE.HemisphereLight(0xdfe9ff, 0x6b6f78, 1.6); scene.add(hemi);
 const sun=new THREE.DirectionalLight(0xffffff, 2.2); sun.position.set(-0.5,-0.6,1); scene.add(sun);
-const groups={lifts:new THREE.Group(), skiers:new THREE.Group(), clouds:new THREE.Group(), forest:new THREE.Group(), rocks:new THREE.Group()};
+const groups={lifts:new THREE.Group(), skiers:new THREE.Group(), clouds:new THREE.Group(), forest:new THREE.Group(), rocks:new THREE.Group(), moguls:new THREE.Group(), landmarks:new THREE.Group()};
 Object.values(groups).forEach(g=>scene.add(g));
 let lifts=[], skiers=[], clouds=[], carriers={}, skierMesh=null, towerLights=null;
 
@@ -1824,10 +2007,22 @@ function buildCarriers(){
 }
 
 // merge plain geometries (position+normal only) into one
-function mergeGeo(gs){
-  const pos=[], nor=[];
-  for (const g0 of gs){ const g=g0.index?g0.toNonIndexed():g0; pos.push(...g.attributes.position.array); nor.push(...g.attributes.normal.array); }
-  const g=new THREE.BufferGeometry(); g.setAttribute('position',new THREE.Float32BufferAttribute(pos,3)); g.setAttribute('normal',new THREE.Float32BufferAttribute(nor,3)); return g;
+function mergeGeo(gs){ // items: geometry, or {g, c:[r,g,b]} to paint that part (vertex colours)
+  const pos=[], nor=[], col=[]; let painted=false;
+  for (const it of gs){ const g0=it.isBufferGeometry?it:it.g, c=it.isBufferGeometry?[1,1,1]:it.c; if (!it.isBufferGeometry) painted=true;
+    const g=g0.index?g0.toNonIndexed():g0; pos.push(...g.attributes.position.array); nor.push(...g.attributes.normal.array);
+    for (let k=0;k<g.attributes.position.count;k++) col.push(c[0],c[1],c[2]); }
+  const g=new THREE.BufferGeometry(); g.setAttribute('position',new THREE.Float32BufferAttribute(pos,3)); g.setAttribute('normal',new THREE.Float32BufferAttribute(nor,3));
+  if (painted) g.setAttribute('color',new THREE.Float32BufferAttribute(col,3)); return g;
+}
+// a ski/board plank along x (u: 0 = tail, 1 = tip): width(u), base height(u) for tip/tail rise, thickness t
+function plank(L, wf, zf, t, n){
+  const P=[], I=[];
+  for (let k=0;k<=n;k++){ const u=k/n, x=(u-0.5)*L, w=wf(u)/2, z=zf(u); P.push(x,-w,z, x,w,z, x,w,z+t, x,-w,z+t); }
+  for (let k=0;k<n;k++){ const a=k*4, b=a+4; for (let e=0;e<4;e++){ const e1=(e+1)%4; I.push(a+e,b+e,b+e1, a+e,b+e1,a+e1); } }
+  const q=n*4; I.push(0,2,1, 0,3,2, q,q+1,q+2, q,q+2,q+3);
+  const g=new THREE.BufferGeometry(); g.setAttribute('position',new THREE.Float32BufferAttribute(P,3)); g.setIndex(I);
+  const ng=g.toNonIndexed(); ng.computeVertexNormals(); return ng;
 }
 // low-poly rider in a local frame: +x = direction of travel, z up, feet at z=0
 const LEAN=0.28, SKIER_SIZE=1.5; // >1 = a touch larger than life so they read on the map
@@ -1835,11 +2030,36 @@ function riderGeos(){
   const lean=g=>{ g.rotateY(LEAN); return g; };
   const body=new THREE.CapsuleGeometry(0.27,0.55,3,8); body.rotateX(Math.PI/2); body.translate(0,0,1.12); lean(body);
   const head=new THREE.SphereGeometry(0.19,10,8); head.translate(0,0,1.68); lean(head);
-  const legs=[-0.13,0.13].map(y=>{ const l=new THREE.BoxGeometry(0.2,0.17,0.82); l.translate(0.06,y,0.42); return l; });
-  const skis=[-0.13,0.13].map(y=>{ const s=new THREE.BoxGeometry(1.75,0.09,0.04); s.translate(0.1,y,0.02); return s; });
-  const poles=[-0.42,0.42].map(y=>{ const p=new THREE.CylinderGeometry(0.025,0.025,1.15,4); p.rotateX(Math.PI/2); p.rotateY(-0.5); p.translate(-0.15,y,0.62); return p; });
-  const board=new THREE.BoxGeometry(1.55,0.3,0.05); board.translate(0,0,0.03);
-  return { body, head, ski:mergeGeo([...legs,...skis,...poles]), board:mergeGeo([...legs,board]) };
+  // gear parts are painted with vertex colours; the topsheet (white) takes each rider's ski/board colour
+  const PANTS=[1,1,1], BOOT=[0.09,0.09,0.1], GREY=[0.55,0.56,0.58], TOP=[1,1,1], POLE=[0.78,0.8,0.84];
+  const box=(sx,sy,sz,x,y,z,c,rz=0)=>{ const b=new THREE.BoxGeometry(sx,sy,sz); if (rz) b.rotateZ(rz); b.translate(x,y,z); return {g:b,c}; };
+  // skis: sidecut (wide tip, narrow waist), rounded shovel that rises at the tip, small twin-tip kick at the tail
+  const skiW=u=>{ const sc=0.082+0.03*Math.pow(2*u-1,2)+0.006*u, tipR=u>0.93?Math.sqrt(Math.max(0.05,1-Math.pow((u-0.93)/0.07,2))):1, tailR=u<0.03?Math.sqrt(Math.max(0.2,1-Math.pow((0.03-u)/0.03,2))):1; return sc*tipR*tailR; };
+  const skiZ=u=>0.02+(u>0.82?0.13*Math.pow((u-0.82)/0.18,2):0)+(u<0.08?0.045*Math.pow((0.08-u)/0.08,2):0);
+  const skiParts=[], skiLegs=[];
+  for (const y of [-0.12,0.12]){
+    const sk=plank(1.72,skiW,skiZ,0.022,28); sk.translate(0.1,y,0); skiParts.push({g:sk,c:TOP});
+    skiParts.push(box(0.44,0.07,0.03,0.07,y,0.055,GREY));                     // binding plate
+    skiParts.push(box(0.07,0.075,0.06,0.3,y,0.085,GREY), box(0.08,0.075,0.07,-0.15,y,0.09,GREY)); // toe + heel pieces
+    skiParts.push(box(0.32,0.12,0.13,0.08,y,0.135,BOOT));                      // boot shell (rides with the ski)
+    skiLegs.push(box(0.17,0.13,0.2,0.03,y,0.29,BOOT), box(0.19,0.16,0.48,0.07,y,0.6,PANTS)); // cuff + leg
+  }
+  const poles=[-0.42,0.42].map(y=>{ const p=new THREE.CylinderGeometry(0.014,0.014,1.15,5); p.rotateX(Math.PI/2); p.rotateY(-0.5); p.translate(-0.15,y,0.62); return {g:p,c:POLE}; });
+  const bask=[-0.42,0.42].map(y=>{ const b=new THREE.CylinderGeometry(0.05,0.05,0.012,8); b.rotateX(Math.PI/2); b.translate(-0.15+0.49*Math.sin(-0.5),y,0.62-0.49*Math.cos(-0.5)); return {g:b,c:BOOT}; });
+  const grips=[-0.42,0.42].map(y=>{ const p=new THREE.CylinderGeometry(0.024,0.024,0.14,6); p.rotateX(Math.PI/2); p.rotateY(-0.5); p.translate(-0.15-0.5*Math.sin(-0.5),y,0.62+0.5*Math.cos(-0.5)); return {g:p,c:BOOT}; });
+  // snowboard: sidecut, rounded nose and tail that both turn up; feet across the board at ±15° stance angles
+  const brdW=u=>{ const sc=0.25+0.05*Math.pow(2*u-1,2), e=Math.min(u,1-u), r=e<0.06?Math.sqrt(Math.max(0.12,1-Math.pow((0.06-e)/0.06,2))):1; return sc*r; };
+  const brdZ=u=>0.02+(u>0.86?0.075*Math.pow((u-0.86)/0.14,2):0)+(u<0.12?0.06*Math.pow((0.12-u)/0.12,2):0);
+  const brd=plank(1.55,brdW,brdZ,0.02,32);
+  const brdParts=[{g:brd,c:TOP}], brdLegs=[];
+  for (const [x,a] of [[0.25,0.26],[-0.25,-0.26]]){
+    brdParts.push(box(0.2,0.24,0.025,x,0,0.052,BOOT,a));                       // binding base
+    brdParts.push(box(0.05,0.22,0.24,x-0.11,0,0.17,BOOT,a));                   // highback
+    brdParts.push(box(0.13,0.29,0.15,x,0,0.13,[0.32,0.3,0.28],a));             // boot
+    brdLegs.push(box(0.19,0.17,0.66,x*0.85,0,0.52,PANTS));                     // leg
+  }
+  return { body, head, ski:mergeGeo([...skiLegs,...poles,...bask,...grips]), board:mergeGeo(brdLegs),
+           skiPl:mergeGeo(skiParts), brdPl:mergeGeo(brdParts), skiAll:mergeGeo([...skiLegs,...skiParts,...poles,...bask,...grips]) };
 }
 let rider={};   // {body, head, ski, board} instanced meshes
 // ---------- skier loop: queue → ride the real chair → unload → ski a run → next run or next lift ----------
@@ -1922,6 +2142,45 @@ function agentPose(a,t,step,ks,kc){
   return false;
 }
 const Q4=[0,0,0,0];
+// ---------- snow spray ----------
+// Pooled camera-facing puffs thrown to the outside of each turn as the edges bite: bigger from snowboarders, short
+// quick bursts in the bumps. They slow, fall and grow as they fade; tinted with the time-of-day light.
+const SPRAY_N=2600;
+const spray={mesh:null, pos:new Float32Array(SPRAY_N*3), vel:new Float32Array(SPRAY_N*3), age:new Float32Array(SPRAY_N), life:new Float32Array(SPRAY_N), size:new Float32Array(SPRAY_N), next:0, alive:0};
+function sprayTexture(){
+  const c=document.createElement('canvas'); c.width=c.height=64; const g=c.getContext('2d'), r=g.createRadialGradient(32,32,0,32,32,32);
+  r.addColorStop(0,'rgba(196,208,226,0.95)'); r.addColorStop(0.5,'rgba(232,238,247,0.6)'); r.addColorStop(1,'rgba(255,255,255,0)');
+  g.fillStyle=r; g.fillRect(0,0,64,64); const t=new THREE.CanvasTexture(c); return t;
+}
+function buildSpray(){
+  const m=new THREE.InstancedMesh(new THREE.PlaneGeometry(1,1), new THREE.MeshBasicMaterial({map:sprayTexture(), transparent:true, depthWrite:false, opacity:0.9, color:LIGHTS[fx.light]?.cloud??0xffffff}), SPRAY_N);
+  m.instanceMatrix.setUsage(THREE.DynamicDrawUsage); m.frustumCulled=false; m.renderOrder=2;
+  const zero=new THREE.Matrix4().makeScale(0,0,0); for (let i=0;i<SPRAY_N;i++) m.setMatrixAt(i,zero);
+  spray.age.fill(1); spray.life.fill(1); spray.alive=0; spray.mesh=m; groups.skiers.add(m);
+}
+// one puff from (x,y,z): out = unit vector to the outside of the turn, fall = downhill, k = map scale factor
+function emitSpray(x,y,z,ox,oy,fx_,fy,k,big){
+  const i=spray.next; spray.next=(i+1)%SPRAY_N; const r=Math.random, j=i*3;
+  spray.pos[j]=x+ox*0.6*k; spray.pos[j+1]=y+oy*0.6*k; spray.pos[j+2]=z;
+  const out=(2+2.5*r())*big, dn=1+1.5*r(), up=(1.1+1.6*r())*big;
+  spray.vel[j]=(ox*out+fx_*dn+(r()-0.5)*1.2)*k; spray.vel[j+1]=(oy*out+fy*dn+(r()-0.5)*1.2)*k; spray.vel[j+2]=up*k;
+  spray.age[i]=0; spray.life[i]=0.55+0.6*r(); spray.size[i]=(0.9+0.8*r())*big*k; spray.alive=1;
+}
+const _sq=new THREE.Quaternion(), _se=new THREE.Euler(), _sv=new THREE.Vector3(), _ss=new THREE.Vector3(), _sm=new THREE.Matrix4(), _sz=new THREE.Matrix4().makeScale(0,0,0);
+function updateSpray(dt){
+  const m=spray.mesh; if (!m || !spray.alive) return;
+  _se.set(map.getPitch()*Math.PI/180,0,-map.getBearing()*Math.PI/180); _sq.setFromEuler(_se); // face the camera, like the clouds
+  const drag=Math.exp(-2.2*dt); let any=0;
+  for (let i=0;i<SPRAY_N;i++){
+    if (spray.age[i]>=spray.life[i]){ if (spray.age[i]<9){ m.setMatrixAt(i,_sz); spray.age[i]=9; } continue; }
+    any=1; const j=i*3; spray.age[i]+=dt; const a=Math.min(1,spray.age[i]/spray.life[i]);
+    spray.vel[j]*=drag; spray.vel[j+1]*=drag; spray.vel[j+2]=spray.vel[j+2]*drag-5.5*dt;
+    spray.pos[j]+=spray.vel[j]*dt; spray.pos[j+1]+=spray.vel[j+1]*dt; spray.pos[j+2]+=spray.vel[j+2]*dt;
+    const sc=spray.size[i]*(0.5+1.6*a)*Math.sqrt(1-a);                   // billows out, then thins away
+    _sv.set(spray.pos[j],spray.pos[j+1],spray.pos[j+2]); _ss.set(sc,sc,sc); _sm.compose(_sv,_sq,_ss); m.setMatrixAt(i,_sm);
+  }
+  m.instanceMatrix.needsUpdate=true; spray.alive=any;
+}
 function buildSkiers(){
   clearGroup(groups.skiers); skiers=[];
   const jackets=[0xe63946,0xf4a261,0x2a9d8f,0x264653,0xffd166,0x118ab2,0xef476f,0x8338ec,0xfb5607,0xffffff,0x06d6a0,0x00b4d8,0xff006e,0x3a86ff,0x9ef01a];
@@ -2000,12 +2259,16 @@ function buildSkiers(){
   if (ropes.length){ const rg=new THREE.BufferGeometry(); rg.setAttribute("position",new THREE.Float32BufferAttribute(ropes,3));
     groups.skiers.add(new THREE.LineSegments(rg,new THREE.LineBasicMaterial({color:0x2f7bff}))); }
   const G=riderGeos(), N=skiers.length, mk=(g,m)=>{ const im=new THREE.InstancedMesh(g,m,N); im.instanceMatrix.setUsage(THREE.DynamicDrawUsage); im.frustumCulled=false; groups.skiers.add(im); return im; };
-  const gearMat=new THREE.MeshStandardMaterial({color:0x23262d,roughness:0.6});
-  rider={ body:mk(G.body,mat.skier), head:mk(G.head,mat.skier), ski:mk(G.ski,gearMat), board:mk(G.board,gearMat) };
+  const gearMat=new THREE.MeshStandardMaterial({color:0xffffff,roughness:0.45,metalness:0.05,vertexColors:true});
+  const PANTS_C=[0x1c1e24,0x2b2d42,0x1d3557,0x3d405b,0x495057,0x264653,0x5c4033,0xdee2e6,0x6c757d,0x1b263b];
+  const GEAR=[0xffffff,0xe63946,0x1b1d22,0x3a86ff,0xffbe0b,0x06d6a0,0xff6b35,0x9b5de5,0xd8dde4,0x2a9d8f,0xf72585];
+  rider={ body:mk(G.body,mat.skier), head:mk(G.head,mat.skier), ski:mk(G.ski,gearMat), board:mk(G.board,gearMat), skiPl:mk(G.skiPl,gearMat), brdPl:mk(G.brdPl,gearMat) };
   const col=new THREE.Color(), zero=new THREE.Matrix4().makeScale(0,0,0);
   skiers.forEach((s,i)=>{ rider.body.setColorAt(i,col.setHex(s.col)); rider.head.setColorAt(i,col.setHex(s.hel));
-    (s.board?rider.ski:rider.board).setMatrixAt(i,zero); });
-  skierMesh=rider.body;
+    col.setHex(GEAR[(Math.random()*GEAR.length)|0]); rider.skiPl.setColorAt(i,col); rider.brdPl.setColorAt(i,col);
+    col.setHex(PANTS_C[(Math.random()*PANTS_C.length)|0]); rider.ski.setColorAt(i,col); rider.board.setColorAt(i,col); // legs/poles: pants colour
+    (s.board?rider.ski:rider.board).setMatrixAt(i,zero); (s.board?rider.skiPl:rider.brdPl).setMatrixAt(i,zero); });
+  skierMesh=rider.body; buildSpray();
 }
 
 function cloudTexture(){
@@ -2064,17 +2327,27 @@ function animate(dt){
   }
   if (fx.on.skiers && skierMesh){
     const ks=follow.fp?1:Math.min(9,Math.max(1,2**(16.5-z))), kc=k, step=dt*fx.speed; let fix=Math.min(skiers.length,120);
+    const cc=map.getCenter(), camXY=local(cc.lng,cc.lat), sprayR=Math.min(1600,Math.max(160,450*2**(17-z))); // spray only where you're looking
+    const seatR=Math.min(2500,Math.max(250,700*2**(17-z))); let nearBudget=450;
+    // seat a skier on the real terrain: those in view every frame, the rest round-robin; rise at once, settle gently
+    // yaw/r given (zoomed in close): also sample ahead/behind and either side so skis and boards lie on the real surface
+    const seat=(s,i,x,y,z0,yaw,r)=>{ const cur=fix>0 && i===dzCursor; if (cur){ fix--; dzCursor=(dzCursor+1)%skiers.length; }
+      const nc=nearBudget>0 && Math.abs(x-camXY[0])<seatR && Math.abs(y-camXY[1])<seatR; s.tF=0; if (!cur && !nc) return; if (nc) nearBudget--;
+      const ll=toLL(x,y), h=terrainAt(ll.lng,ll.lat); if (h!=null){ const nd=h-z0; s.dz=(s.dz==null||nd>s.dz)?nd:s.dz+(nd-s.dz)*0.5; }
+      if (nc && yaw!=null && h!=null){ const cx=Math.cos(yaw), cy=Math.sin(yaw), a=0.8*r, b=0.6*r, hq=(dx,dy)=>{ const q=toLL(x+dx,y+dy); return terrainAt(q.lng,q.lat); };
+        const hf=hq(cx*a,cy*a), hb=hq(-cx*a,-cy*a), hl=hq(-cy*b,cx*b), hr=hq(cy*b,-cx*b);
+        if (hf!=null && hb!=null && hl!=null && hr!=null){ s.tP=-Math.atan((hf-hb)/(2*a)); s.tR=Math.atan((hl-hr)/(2*b)); s.tF=1; } } };
     skiers.forEach((s,i)=>{
       if (s.queue){ // lift line: everyone steps up one spot, pause, repeat (front skier boards and vanishes)
         const q=s.queue, f=(t*q.rate+q.ph)%1, e=f<0.65?0:(f-0.65)/0.35, step1=e*e*(3-2*e);
         const d=s.slot*q.sp-step1*q.sp;
         if (d<0){ hideRider(i); if (i===dzCursor) dzCursor=(dzCursor+1)%skiers.length; return; }
         at(s.path,d,P);
-        if (fix>0 && i===dzCursor){ fix--; dzCursor=(dzCursor+1)%skiers.length; const ll=toLL(P[0],P[1]), h=terrainAt(ll.lng,ll.lat); if (h!=null){ const nd=h-P[2]; s.dz=s.dz==null?nd:s.dz+(nd-s.dz)*0.6; } }
-        V.set(P[0],P[1],P[2]+(s.dz||0)+0.1*ks);
+        seat(s,i,P[0],P[1],P[2]);
+        V.set(P[0],P[1],P[2]+(s.dz||0)+0.1*ks+0.05*ks*s.sz*SKIER_SIZE);
         E.set(0,0,P[3]+Math.PI+s.jit+(s.board?0.9:0),'ZYX'); Q.setFromEuler(E); // facing the lift (boarders stand sideways)
         const sc=ks*s.sz*SKIER_SIZE; SC.set(sc,sc,sc); M4.compose(V,Q,SC);
-        rider.body.setMatrixAt(i,M4); rider.head.setMatrixAt(i,M4); (s.board?rider.board:rider.ski).setMatrixAt(i,M4);
+        rider.body.setMatrixAt(i,M4); rider.head.setMatrixAt(i,M4); (s.board?rider.board:rider.ski).setMatrixAt(i,M4); (s.board?rider.brdPl:rider.skiPl).setMatrixAt(i,M4);
         return;
       }
       if (s.st && s.st!=='run'){
@@ -2086,41 +2359,61 @@ function animate(dt){
           V.set(P[0]-Math.sin(h)*so+Math.cos(h)*0.1*kc, P[1]+Math.cos(h)*so+Math.sin(h)*0.1*kc, P[2]-3.18*kc-0.62*sc);
           E.set(0,0,h,'ZYX'); Q.setFromEuler(E); SC.set(sc,sc,sc*0.76); M4.compose(V,Q,SC);
         } else {
-          if (fix>0 && i===dzCursor){ fix--; dzCursor=(dzCursor+1)%skiers.length; const ll=toLL(P[0],P[1]), hh=terrainAt(ll.lng,ll.lat); if (hh!=null){ const nd=hh-P[2]; s.dz=s.dz==null?nd:s.dz+(nd-s.dz)*0.6; } }
+          seat(s,i,P[0],P[1],P[2]);
           treePush(P[0],P[1],TP); s.ax=(s.ax||0)+(TP[0]-(s.ax||0))*0.25; s.ay=(s.ay||0)+(TP[1]-(s.ay||0))*0.25; P[0]+=s.ax; P[1]+=s.ay;
-          V.set(P[0],P[1],P[2]+(s.dz||0)+0.1*ks); E.set(0,0,P[3],'ZYX'); Q.setFromEuler(E);
+          V.set(P[0],P[1],P[2]+(s.dz||0)+0.1*ks+0.05*ks*s.sz*SKIER_SIZE); E.set(0,0,P[3],'ZYX'); Q.setFromEuler(E);
           const sc=ks*s.sz*SKIER_SIZE; SC.set(sc,sc,sc); M4.compose(V,Q,SC);
         }
         if (i===dzCursor) dzCursor=(dzCursor+1)%skiers.length;
-        rider.body.setMatrixAt(i,M4); rider.head.setMatrixAt(i,M4); (s.board?rider.board:rider.ski).setMatrixAt(i,M4);
+        rider.body.setMatrixAt(i,M4); rider.head.setMatrixAt(i,M4); (s.board?rider.board:rider.ski).setMatrixAt(i,M4); (s.board?rider.brdPl:rider.skiPl).setMatrixAt(i,M4);
         return;
       }
       // the odd skier stops for a breather (never the ski-school snake)
       if (!s.lead && !s.school){
         if (s.rest>0) s.rest-=step; else if (Math.random()<step*0.012) s.rest=3+Math.random()*7;
       }
-      const moving=!(s.rest>0);
+      const moving=!(s.rest>0), mg=s.mg||0, snake=s.lead||s.school;
+      at(s.path,s.d,P); const zg0=P[2]; at(s.path,Math.min(s.path.L,s.d+4),P); const grade=(P[2]-zg0)/4; // rendered (exaggerated) grade along the line
+      // in a bump field: quick zipper-line turns about one per bump, narrower and slower
+      const turnL=s.turn*(1-mg)+1.55*mg, wE=s.w*(1-mg)+1.6*mg; let spd=0;
       if (moving){
         // steeper pitch → faster; flats slow everyone down
         at(s.path,s.d,P); const z0=P[2]; at(s.path,Math.min(s.path.L,s.d+6),P);
         const slope=Math.max(0,(z0-P[2])/6/fx.ex);
-        s.d+= s.v*(0.55+Math.min(1.1,slope*2.2))*step;
+        spd=s.v*(0.55+Math.min(1.1,slope*2.2))*(1-0.35*mg); const dd=spd*step;
+        s.d+=dd; s.tp=(s.tp??s.d/s.turn)+dd/turnL;
       }
       if (s.d>s.path.L){ if (s.st==='run'){ afterRun(s); return; } s.d=s.school?s.d-s.path.L:0; if(!s.lead) s.ph=Math.random()*6.28; }
       if (s.d<0){ hideRider(i); if (i===dzCursor) dzCursor=(dzCursor+1)%skiers.length; return; } // kids queued up behind the start
       at(s.path,s.d,P);
-      const th=s.d/s.turn+s.ph, off=Math.sin(th)*s.w; // linked turns across the fall line
-      const yaw=P[3]+(moving?Math.atan(Math.cos(th)*s.w/s.turn):1.3);       // carve direction (or side-on when stopped)
-      const roll=moving?Math.sin(th)*(s.board?0.55:0.45):0;                  // lean into the turn
+      if (!snake){ // bump lovers peel off the run line into a nearby mogul field, then drift back
+        if (s.bumps==null) s.bumps=Math.random()<((s.lvl??1)>=2?0.75:0.2); // levels 0-3: the stronger skiers go looking for bumps
+        const want=s.bumps?mogulPull(P[0],P[1],P[3]):0; s.lat=(s.lat||0)+(want-(s.lat||0))*Math.min(1,step*0.35);
+        P[0]-=Math.sin(P[3])*s.lat; P[1]+=Math.cos(P[3])*s.lat;
+        const tg=mogulAt(P[0],P[1]); s.mg=mg+(tg-mg)*Math.min(1,step*1.5); }
+      const th=(snake?s.d/s.turn:(s.tp??s.d/s.turn))+s.ph, off=Math.sin(th)*wE; // linked turns across the fall line (the ski-school snake keeps its shared line)
+      const yaw=P[3]+(moving?Math.atan(Math.cos(th)*wE/turnL):1.3);          // carve direction (or side-on when stopped)
+      const roll=moving?Math.sin(th)*(s.board?0.55:0.45)*(1-0.35*mg):0;      // lean into the turn
+      const dyaw=yaw-P[3], slopeP=-Math.atan(Math.max(-1.6,Math.min(1.6,grade*Math.cos(dyaw)))); // skis lie along the hill, not level
+      const pitch=slopeP+(moving?mg*0.24*Math.sin(2*th):0), bob=moving?mg*(0.25+0.25*Math.cos(2*th))*Math.min(ks,2.5):0; // absorb each bump
       let X=P[0]-Math.sin(P[3])*off, Y=P[1]+Math.cos(P[3])*off;
       treePush(X,Y,TP); s.ax=(s.ax||0)+(TP[0]-(s.ax||0))*0.25; s.ay=(s.ay||0)+(TP[1]-(s.ay||0))*0.25; X+=s.ax; Y+=s.ay;
-      if (fix>0 && i===dzCursor){ fix--; dzCursor=(dzCursor+1)%skiers.length; const ll=toLL(X,Y), h=terrainAt(ll.lng,ll.lat); if (h!=null){ const nd=h-P[2]; s.dz=s.dz==null?nd:s.dz+(nd-s.dz)*0.6; } }
-      V.set(X, Y, P[2]+(s.dz||0)+0.1*ks);
-      E.set(roll,0,yaw,'ZYX'); Q.setFromEuler(E);
+      const scg=ks*s.sz*SKIER_SIZE; seat(s,i,X,Y,P[2],ks<2.5?yaw:null,scg); // checked where they actually are, off the path line on side-slopes
+      const tf=s.tF, mog=pitch-slopeP, plP=(tf?s.tP:slopeP)+mog, plR=roll+(tf?s.tR:0);
+      const clear=scg*(0.01+(s.board?0.15:0.13)*Math.abs(Math.sin(roll))+(tf?0:0.14*Math.min(1,Math.abs(grade*Math.sin(dyaw))))); // edge lean + side-slope
+      V.set(X, Y, P[2]+(s.dz||0)+0.04*ks+clear+bob);
+      E.set(roll,mog+0.4*(plP-mog),yaw,'ZYX'); Q.setFromEuler(E);              // upper body stays fairly upright
+      // spray off the outside edge as the turn bites (hardest at the apex), only when close enough to see it
+      if (moving && ks<3 && spray.mesh && Math.abs(X-camXY[0])<sprayR && Math.abs(Y-camXY[1])<sprayR){ const st=Math.sin(th), bite=Math.pow(Math.abs(st),4)*Math.min(1.3,spd/4.5);
+        s.spr=(s.spr||0)+(s.board?46:34)*bite*(1+0.4*mg)*step;
+        if (s.spr>=1){ const sg=Math.sign(st), ox=-Math.sin(P[3])*sg, oy=Math.cos(P[3])*sg, big=(s.board?1.35:1)*(1-0.3*mg), zf=P[2]+(s.dz||0)+0.25*ks;
+          while (s.spr>=1){ s.spr--; emitSpray(X,Y,zf,ox,oy,Math.cos(P[3]),Math.sin(P[3]),ks*s.sz,big); } } }
       const sc=ks*s.sz*SKIER_SIZE; SC.set(sc,sc,sc); M4.compose(V,Q,SC);
       rider.body.setMatrixAt(i,M4); rider.head.setMatrixAt(i,M4); (s.board?rider.board:rider.ski).setMatrixAt(i,M4);
+      E.set(plR,plP,yaw,'ZYX'); Q.setFromEuler(E); M4.compose(V,Q,SC); (s.board?rider.brdPl:rider.skiPl).setMatrixAt(i,M4); // skis/board lie along the slope
     });
     for (const m of Object.values(rider)) m.instanceMatrix.needsUpdate=true;
+    updateSpray(dt*fx.speed);
     if (follow.s) followTick(t,dt);
   }
   animateEggs(dt,t,z);
@@ -2159,6 +2452,91 @@ const offsetLL=([lon,lat],dx,dy)=>[lon+dx/lam(lat), lat+dy/110540];
 const stdMat=(c,o={})=>new THREE.MeshStandardMaterial({color:c,roughness:0.7,...o});
 function eggPlace(obj,ll,zUp=0){ const [x,y]=local(ll[0],ll[1]); obj.position.set(x,y,ground(ll[0],ll[1])+zUp); }
 
+// ---------- landmark: the Olympic rings and "Home of the 1960 Winter Olympics" plaque ----------
+// Mounted on a stone-clad section of the Aerial Tram base building, on the facade facing the plaza and the Funitel.
+function olympicArt(){
+  const W=1024, H=960, c=document.createElement('canvas'); c.width=W; c.height=H; const g=c.getContext('2d');
+  // five interlaced rings: blue, yellow, black, green, red (painted metal: dark rim, body colour, a sheen on top)
+  const R=134, T=28, cx0=W/2, top=176, dx=2.18*R, dy=1.02*R;
+  const rings=[{x:cx0-dx,y:top,c:'#2273d1'},{x:cx0-dx/2,y:top+dy,c:'#e3c766'},{x:cx0,y:top,c:'#2b2e35'},{x:cx0+dx/2,y:top+dy,c:'#2f9c7f'},{x:cx0+dx,y:top,c:'#d4424e'}];
+  const arc=(r,a0,a1)=>{ g.lineCap='butt';
+    g.strokeStyle='rgba(0,0,0,.55)'; g.lineWidth=T+6; g.beginPath(); g.arc(r.x,r.y,R,a0,a1); g.stroke();
+    g.strokeStyle=r.c; g.lineWidth=T; g.beginPath(); g.arc(r.x,r.y,R,a0,a1); g.stroke();
+    g.strokeStyle='rgba(255,255,255,.28)'; g.lineWidth=5; g.beginPath(); g.arc(r.x,r.y,R+T*0.22,a0,a1); g.stroke(); };
+  g.save(); g.shadowColor='rgba(0,0,0,.45)'; g.shadowBlur=14; g.shadowOffsetY=8; for (const r of rings){ g.strokeStyle='rgba(0,0,0,.01)'; g.lineWidth=T; g.beginPath(); g.arc(r.x,r.y,R,0,7); g.stroke(); } g.restore();
+  for (const r of rings) arc(r,0,Math.PI*2);
+  // interlace: at each pair's two crossings, the upper ring passes over at one and under at the other
+  for (let k=0;k<4;k++){
+    const A=rings[k], B=rings[k+1], d=Math.hypot(B.x-A.x,B.y-A.y), mx=(A.x+B.x)/2, my=(A.y+B.y)/2, h=Math.sqrt(R*R-d*d/4), ux=(B.x-A.x)/d, uy=(B.y-A.y)/d;
+    const P=[[mx-uy*h,my+ux*h],[mx+uy*h,my-ux*h]];
+    P.forEach((p,j)=>{ const over=(j===(A.y<B.y?1:0))?A:B, a=Math.atan2(p[1]-over.y,p[0]-over.x); arc(over,a-0.2,a+0.2); });
+  }
+  // the plaque: a grid of dark bronze tiles with letter-spaced caps
+  const pw=560, ph=420, px=(W-pw)/2, py=H-ph-20;
+  g.fillStyle='#3b3431'; g.fillRect(px,py,pw,ph);
+  g.strokeStyle='rgba(0,0,0,.45)'; g.lineWidth=3; for (let i=1;i<4;i++){ g.beginPath(); g.moveTo(px+pw*i/4,py); g.lineTo(px+pw*i/4,py+ph); g.stroke(); } for (let i=1;i<4;i++){ g.beginPath(); g.moveTo(px,py+ph*i/4); g.lineTo(px+pw,py+ph*i/4); g.stroke(); }
+  g.strokeStyle='rgba(255,255,255,.08)'; g.lineWidth=2; g.strokeRect(px+2,py+2,pw-4,ph-4);
+  g.fillStyle='#ece7dd'; g.textAlign='center'; g.textBaseline='middle'; g.font='600 54px Georgia, "Times New Roman", serif';
+  const lines=['HOME OF THE','1960','WINTER','OLYMPICS']; if ('letterSpacing' in g) g.letterSpacing='9px';
+  lines.forEach((t,i)=>g.fillText(t,W/2,py+ph*(i+0.55)/4));
+  const tex=new THREE.CanvasTexture(c); tex.colorSpace=THREE.SRGBColorSpace; tex.anisotropy=8; return tex;
+}
+function stoneTexture(){
+  const W=512, H=640, c=document.createElement('canvas'); c.width=W; c.height=H; const g=c.getContext('2d');
+  g.fillStyle='#8d8a84'; g.fillRect(0,0,W,H);           // mortar
+  let seed=1960; const rnd=()=>((seed=(seed*16807)%2147483647)/2147483647);
+  for (let y=0;y<H;y+=26+rnd()*10){ const rh=24+rnd()*16; for (let x=-rnd()*40;x<W;){ const w=34+rnd()*60, t=112+rnd()*70, warm=rnd()*14-4;
+      g.fillStyle=`rgb(${t+warm},${t+warm*0.5},${t-warm*0.4+4})`; g.beginPath();
+      const j=()=>rnd()*5-2.5; g.moveTo(x+3+j(),y+3+j()); g.lineTo(x+w-3+j(),y+2+j()); g.lineTo(x+w-2+j(),y+rh-3+j()); g.lineTo(x+2+j(),y+rh-2+j()); g.closePath(); g.fill();
+      g.fillStyle='rgba(255,255,255,.07)'; g.fillRect(x+4,y+4,w-10,3); x+=w; } }
+  const tex=new THREE.CanvasTexture(c); tex.colorSpace=THREE.SRGBColorSpace; tex.wrapS=tex.wrapT=THREE.RepeatWrapping; return tex;
+}
+function buildLandmarks(){
+  clearGroup(groups.landmarks);
+  const tram=data.lifts.features.find(f=>f.properties.kind==='cable_car'), fun=data.lifts.features.find(f=>/funitel/i.test(f.properties.name||''));
+  if (!tram) return;
+  const lowEnd=f=>{ const c=f.geometry.coordinates; return elev(...c[0])<elev(...c.at(-1))?c[0]:c.at(-1); };
+  const base=lowEnd(tram), toward=fun?lowEnd(fun):[base[0]+0.001,base[1]-0.001];
+  // the building the tram starts in (or the nearest one)
+  const inPoly=(p,ring)=>{ let o=false; for (let i=0,j=ring.length-1;i<ring.length;j=i++){ const a=ring[i], b=ring[j]; if ((a[1]>p[1])!==(b[1]>p[1]) && p[0]<(b[0]-a[0])*(p[1]-a[1])/(b[1]-a[1])+a[0]) o=!o; } return o; };
+  const blds=(data.town||EMBEDDED_TOWN).features.filter(f=>f.properties.k==='b' && f.geometry.type==='Polygon');
+  let bld=blds.find(f=>inPoly(base,f.geometry.coordinates[0]));
+  if (!bld) bld=blds.map(f=>[f,Math.hypot(...f.geometry.coordinates[0][0].map((v,i)=>v-base[i]))]).sort((a,b)=>a[1]-b[1])[0]?.[0];
+  if (!bld) return;
+  const ring=bld.geometry.coordinates[0], hgt=bld.properties.height||11, B=local(...base), Tw=local(...toward);
+  // the tram terminal (buildLifts: a 16k x 10k box, k=2.2, centred on the base, along the cable) wraps much of the building
+  const tc=tram.geometry.coordinates, nxt=local(...(base===tc[0]?tc[1]:tc.at(-2))), hd=Math.atan2(nxt[1]-B[1],nxt[0]-B[0]);
+  const inTerminal=(x,y)=>{ const dx=x-B[0], dy=y-B[1], u=dx*Math.cos(hd)+dy*Math.sin(hd), v=-dx*Math.sin(hd)+dy*Math.cos(hd); return Math.abs(u)<8*2.2+0.6 && Math.abs(v)<5*2.2+0.6; };
+  // pick the longest wall that faces the plaza / Funitel
+  let best=null;
+  for (let i=0;i<ring.length-1;i++){
+    const a=local(...ring[i]), b=local(...ring[i+1]), len=Math.hypot(b[0]-a[0],b[1]-a[1]); if (len<7) continue;
+    let nx=(b[1]-a[1])/len, ny=(a[0]-b[0])/len; const m=[(a[0]+b[0])/2,(a[1]+b[1])/2];
+    const probe=toLL(m[0]+nx*0.8,m[1]+ny*0.8); if (inPoly([probe.lng,probe.lat],ring)){ nx=-nx; ny=-ny; }
+    // needs open ground in front (a plaza, not an alley between buildings)
+    let blocked=false; for (const d of [2,5,9,14,20]) for (const o of [-0.3,0,0.3]){ const q=toLL(m[0]+nx*d+(b[0]-a[0])*o,m[1]+ny*d+(b[1]-a[1])*o); if (blds.some(f=>inPoly([q.lng,q.lat],f.geometry.coordinates[0]))) blocked=true; }
+    const ex=(b[0]-a[0])/len, ey=(b[1]-a[1])/len, hw=Math.min(len-1,10.5)/2;
+    if (blocked || inTerminal(m[0]+nx*0.5+ex*hw,m[1]+ny*0.5+ey*hw) || inTerminal(m[0]+nx*0.5-ex*hw,m[1]+ny*0.5-ey*hw)) continue;
+    const tx=Tw[0]-m[0], ty=Tw[1]-m[1], tl=Math.hypot(tx,ty)||1, face=(nx*tx+ny*ty)/tl;
+    const score=Math.min(len,16)*(0.2+Math.max(0,face));
+    if (!best || score>best.score) best={score,m,nx,ny,len};
+  }
+  if (!best) return;
+  const {m,nx,ny}=best, ll=toLL(m[0],m[1]), z0=ground(ll.lng,ll.lat), ang=Math.atan2(nx,-ny);
+  const wallW=Math.min(best.len-1,10.5), wallH=Math.max(8,hgt-0.4);
+  // stone-clad wall section, standing slightly proud of the timber facade
+  const st=stoneTexture(); st.repeat.set(wallW/4.5,wallH/5.6);
+  const slab=new THREE.Mesh(new THREE.BoxGeometry(wallW,0.5,wallH), new THREE.MeshLambertMaterial({map:st}));
+  slab.position.set(m[0]+nx*0.2,m[1]+ny*0.2,z0+wallH/2-0.3); slab.rotation.z=ang;
+  // rings + plaque, as one decal just in front of the stone
+  const W=Math.min(wallW-0.6,9.2), H=W*960/1024;
+  const art=new THREE.Mesh(new THREE.PlaneGeometry(W,H), new THREE.MeshLambertMaterial({map:olympicArt(),transparent:true,alphaTest:0.05,emissive:0x222222}));
+  art.geometry.rotateX(Math.PI/2); art.position.set(m[0]+nx*0.48,m[1]+ny*0.48,z0+Math.max(2.4,wallH-H/2-1.0)); art.rotation.z=ang;
+  groups.landmarks.add(slab,art); landmark.pos=[ll.lng,ll.lat]; landmark.ang=ang; landmark.xy=m; landmark.n=[nx,ny];
+}
+const landmark={pos:null,ang:0,xy:null,n:null};
+// keep a little plaza clear of firs in front of the rings so they can be seen
+function inLandmarkClearing(x,y,r){ const L=landmark; if (!L.xy) return false; const dx=x-L.xy[0], dy=y-L.xy[1], f=dx*L.n[0]+dy*L.n[1], s=Math.abs(-dx*L.n[1]+dy*L.n[0]); return f>-2 && f<30+r && s<14+r; }
 function buildEggs(){
   clearGroup(eggs.group); eggs.group.clear(); eggs.objs={};
   // --- 1 yeti: shaggy, white, waving one arm, ~3.5 m tall
@@ -2176,7 +2554,7 @@ function buildEggs(){
   }
   // --- 2 KT-22 hucker: approach, launch, backflip, stomp, ride out
   { const g=new THREE.Group(), G=riderGeos();
-    g.add(new THREE.Mesh(G.body,stdMat(0x00f5d4,{emissive:0x00382f})), new THREE.Mesh(G.head,stdMat(0xffbe0b)), new THREE.Mesh(G.ski,stdMat(0x22252b)));
+    g.add(new THREE.Mesh(G.body,stdMat(0x00f5d4,{emissive:0x00382f})), new THREE.Mesh(G.head,stdMat(0xffbe0b)), new THREE.Mesh(G.skiAll,stdMat(0x22252b)));
     const peak=[-120.2416764,39.1829177];
     // pick the steepest fall line off the summit
     let best=null; for (let a=0;a<360;a+=15){ const r=a*Math.PI/180, p=offsetLL(peak,Math.sin(r)*170,Math.cos(r)*170), e=elev(p[0],p[1]); if(!best||e<best.e) best={a:r,e}; }
@@ -2438,7 +2816,7 @@ function setLight(name){
   if (name==='day') // same low winter sun the snow shading was baked with
     sun.position.set(Math.sin(SUN_AZ)*Math.cos(SUN_ALT), Math.cos(SUN_AZ)*Math.cos(SUN_ALT), Math.sin(SUN_ALT));
   else sun.position.set(name==='dawn'?1:name==='dusk'?-1:-0.5, -0.6, 0.35);
-  clouds.forEach(c=>c.material.color.setHex(L.cloud));
+  clouds.forEach(c=>c.material.color.setHex(L.cloud)); if (spray.mesh) spray.mesh.material.color.setHex(L.cloud);
   if (towerLights) towerLights.visible=L.lights && fx.on.lifts;
   mat.cabin.emissive.setHex(0xff3040).multiplyScalar(L.em*2); mat.tram.emissive.setHex(0xfff2d0).multiplyScalar(L.em*2.5);
   mat.skier.emissive.setRGB(L.em,L.em,L.em);
@@ -2455,6 +2833,8 @@ const layer={
     animate(dt);
     groups.forest.visible=fx.on.forest && map.getZoom()>12.4;
   groups.rocks.visible=fx.on.rocks && map.getZoom()>12.4;
+  groups.landmarks.visible=!!document.querySelector('[data-l=town]')?.checked && map.getZoom()>13.6;
+  groups.moguls.visible=fx.on.moguls && snow.on && mogul.hU.value>0.05 && map.getZoom()>13.4;
   for (const m of featMarkers) m.getElement().style.display=document.querySelector('[data-l=peaks]')?.checked?'flex':'none'; // trees are sub-pixel when zoomed far out
     { // aerial lift line: bold when zoomed out, slim close up so cables & chairs stay visible
       const cv=map.getCanvas(), z=map.getZoom(), u=liftLineMat.uniforms;
@@ -2468,7 +2848,7 @@ const layer={
   }
 };
 
-function rebuild(){ buildLifts(); buildSkiers(); buildClouds(); buildForest(); buildRocks(); buildEggs(); setLight(fx.light); applyVis(); }
+function rebuild(){ buildLifts(); buildSkiers(); buildClouds(); buildLandmarks(); buildForest(); buildRocks(); buildMoguls(); buildEggs(); setLight(fx.light); applyVis(); }
 function applyVis(){
   groups.lifts.visible=fx.on.lifts; groups.skiers.visible=fx.on.skiers; groups.clouds.visible=fx.on.clouds;
   groups.forest.visible=fx.on.forest && map.getZoom()>12.4;
