@@ -103,12 +103,37 @@
   #tools #help{font-size:15px}
   #tools #help.on{background:var(--accent)}
   #compass{transition:transform .15s linear}
-  #helpbox{right:66px;bottom:78px;width:300px;padding:12px 14px;display:none;z-index:6;font-size:12px}
+  #helpbox{right:66px;bottom:30px;width:300px;padding:12px 14px;display:none;z-index:6;font-size:12px}
   #helpbox.on{display:block}
   #helpbox b{display:block;margin-bottom:6px;font-size:13px}
   #helpbox div{display:flex;justify-content:space-between;gap:10px;padding:5px 0;border-top:1px solid rgba(255,255,255,.06)}
   #helpbox em{font-style:normal;color:var(--muted);text-align:right}
-  #timebar button svg{width:14px;height:14px}
+  h3.first{margin-top:4px}
+  #timebar button{font-size:11.5px;padding:7px 2px}
+  /* snow depth now floats over the map, bottom centre */
+  #snowbar{left:50%;transform:translateX(-50%);bottom:20px;width:min(600px,calc(100% - 180px));padding:10px 14px 9px;border-radius:12px;background:rgba(18,21,28,.88)}
+  #snowbar .snowtop b{font-size:22px;line-height:1}
+  #snowbar .snowmid{display:flex;align-items:center;gap:14px;margin-top:4px}
+  #snowbar .sl{flex:1;min-width:0}
+  #snowbar input[type=range]{margin:6px 0 2px}
+  #snowbar .presets{margin:0;flex:none}
+  #snowbar .presets button{flex:none;padding:5px 8px;background:rgba(35,41,55,.9)}
+  #snowbar .snowfoot{display:flex;justify-content:space-between;gap:12px;margin-top:6px;flex-wrap:wrap}
+  #snowbar .snowfoot small{display:inline;margin:0}
+  #snowbar .snowright{display:flex;align-items:center;gap:8px}
+  #snowMin{width:24px;height:24px;display:grid;place-items:center;background:rgba(255,255,255,.06);border:1px solid rgba(255,255,255,.1);border-radius:6px;color:var(--muted);cursor:pointer;padding:0}
+  #snowMin:hover{color:#fff;background:rgba(255,255,255,.12)}
+  #snowFall{height:24px;display:flex;align-items:center;gap:5px;padding:0 8px;background:rgba(255,255,255,.06);border:1px solid rgba(255,255,255,.1);border-radius:6px;color:var(--muted);cursor:pointer;font:inherit;font-size:11px}
+  #snowFall svg{width:13px;height:13px} #snowFall:hover{color:#fff;background:rgba(255,255,255,.12)}
+  #snowFall.on{color:#fff;background:rgba(156,200,255,.22);border-color:rgba(156,200,255,.55)}
+  #snowbar.min #snowFall span{display:none}
+  #snowMin svg{width:14px;height:14px;transition:transform .2s}
+  /* hidden: shrink to a small pill that keeps the depth and LIVE state */
+  #snowbar.min{width:auto;padding:7px 8px 7px 12px}
+  #snowbar.min .snowmid,#snowbar.min .snowfoot{display:none}
+  #snowbar.min .snowtop{gap:14px}
+  #snowbar.min .snowtop b{font-size:16px}
+  #snowbar.min #snowMin svg{transform:rotate(180deg)}
   /* floating */
   .fl{position:absolute;z-index:3;background:rgba(18,21,28,.86);backdrop-filter:blur(8px);border:1px solid rgba(255,255,255,.08);border-radius:10px;color:var(--text)}
   #legend{top:14px;right:14px;padding:10px 12px;font-size:12px;min-width:170px}
@@ -134,9 +159,6 @@
   #toast.show{transform:translate(-50%,0)}
   .eggs{margin:10px 0 4px;font-size:11.5px;color:var(--muted);cursor:pointer;user-select:none}
   .eggs em{display:block;font-style:normal;color:#ffd166;margin-top:3px}
-  #timebar{left:50%;transform:translateX(-50%);bottom:22px;display:flex;gap:4px;padding:5px}
-  #timebar button{background:none;border:none;color:#cdd3dd;padding:7px 12px;border-radius:7px;cursor:pointer;font:500 12px inherit;display:flex;gap:6px;align-items:center}
-  #timebar button.on{background:var(--accent);color:#fff}
   #info{left:14px;top:14px;width:300px;padding:14px;display:none}
   #info h4{margin:0 0 2px;font-size:15px;display:flex;gap:8px;align-items:center}
   #info .k{color:var(--muted);font-size:11.5px}
@@ -152,6 +174,7 @@
   .peak .p{background:rgba(14,17,22,.82);border:1px solid rgba(255,255,255,.12);border-radius:4px;padding:3px 7px;font-size:12px;white-space:nowrap;color:#fff;box-shadow:0 2px 6px rgba(0,0,0,.35)}
   .peak .p em{font-style:normal;color:var(--gold);margin-left:5px;font-size:11px}
   .peak .p.base{background:rgba(25,60,120,.85)}
+  .peak.feat .p{background:rgba(60,56,52,.85);font-style:italic} .peak.feat .p em{color:#cfc6b8;font-style:normal}
   .peak .t{width:1.5px;height:14px;background:rgba(255,255,255,.85)}
   .mapboxgl-popup-content{background:rgba(14,17,22,.92);color:#fff;border-radius:7px;padding:6px 9px;font:12px inherit;box-shadow:0 4px 14px rgba(0,0,0,.4)}
   .mapboxgl-popup-tip{display:none}
@@ -192,7 +215,8 @@
   #token input{width:100%;margin:10px 0;padding:9px;border-radius:8px;border:1px solid var(--line);background:var(--panel2);color:#fff;font:inherit}
   #token button{background:var(--accent);border:0;color:#fff;border-radius:8px;padding:9px 14px;font:600 13px inherit;cursor:pointer}
   #loading{left:50%;top:14px;transform:translateX(-50%);padding:6px 12px;font-size:12px}
-  @media (max-width:760px){aside{display:none}#timebar{bottom:84px} #legend{display:block!important} #timebar button{padding:7px 9px}
+  @media (max-width:760px){aside{display:none} #legend{display:block!important}
+    #snowbar{left:12px;transform:none;width:calc(100% - 80px);bottom:16px;padding:8px 10px} #snowbar .snowmid{flex-wrap:wrap;gap:6px} #snowbar .presets{width:100%} #snowbar .presets button{flex:1;padding:4px 0}
     #app.mopen aside{display:block;position:absolute;left:0;top:0;bottom:0;z-index:20;box-shadow:8px 0 24px rgba(0,0,0,.4)}
     #app.mopen #sideTog{left:272px;z-index:21} #app:not(.mopen) #sideTog svg{transform:rotate(180deg)}}
 </style>
@@ -206,15 +230,12 @@
       <div class="searchwrap"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg><input class="search" id="q" placeholder="Find a run or lift…" autocomplete="off"><div id="results"></div></div>
     </header>
 
-    <div class="snowbox card">
-      <div class="snowtop"><span>Snow depth <button class="livetog" id="liveSnow" title="Use the latest measured snow depth" aria-pressed="false" disabled><i></i><em id="liveLbl" style="font-style:normal">LIVE…</em></button></span><b id="depthv">72″</b></div>
-      <input type="range" id="depth" min="0" max="150" step="1" value="72" aria-label="Snow depth in inches at mid-mountain">
-      <div class="ticks"><span>0</span><span>Early</span><span>Mid-season</span><span>Big year</span><span>150″</span></div>
-      <div class="presets">
-        <button data-d="0">Bare</button><button data-d="12">Dusting</button><button data-d="40">Early</button><button data-d="72">Typical</button><button data-d="130">Epic</button>
-      </div>
-      <small id="depthd"></small>
-      <small id="livesrc"></small>
+    <h3 class="first">Time of day</h3>
+    <div class="seg c4" id="timebar">
+      <button data-t="dawn"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M17 18a5 5 0 0 0-10 0"/><path d="M12 2v7M4.2 10.2l1.4 1.4M1 18h2M21 18h2M18.4 11.6l1.4-1.4M23 22H1M8 6l4-4 4 4"/></svg>Dawn</button>
+      <button data-t="day" class="on"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M2 12h2M20 12h2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/></svg>Daylight</button>
+      <button data-t="dusk"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M17 18a5 5 0 0 0-10 0"/><path d="M12 9V2M4.2 10.2l1.4 1.4M1 18h2M21 18h2M18.4 11.6l1.4-1.4M23 22H1M16 5l-4 4-4-4"/></svg>Dusk</button>
+      <button data-t="night"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8z"/></svg>Night</button>
     </div>
 
     <nav class="tabs" role="tablist">
@@ -273,6 +294,7 @@
       <h3>3D models <span class="hint">three.js</span></h3>
       <div class="list">
       <label class="row"><div>3D snowy forest<small>~170k firs from the imagery</small></div><span class="tog"><input type="checkbox" data-fx="forest" checked><span></span></span></label>
+      <label class="row"><div>Rock outcrops<small>Cliff bands that bury with deep snow</small></div><span class="tog"><input type="checkbox" data-fx="rocks" checked><span></span></span></label>
       <label class="row"><div>Lift towers &amp; cabins<small>Sagging cables, moving chairs</small></div><span class="tog"><input type="checkbox" data-fx="lifts" checked><span></span></span></label>
       <label class="row"><div>Skiers<small>Traffic flowing down runs</small></div><span class="tog"><input type="checkbox" data-fx="skiers" checked><span></span></span></label>
       </div>
@@ -326,11 +348,18 @@
       <div><span>Hide side panel</span><em><kbd>\</kbd></em></div>
       <div><span>Live webcam</span><em>click a camera icon</em></div>
     </div>
-    <div class="fl" id="timebar">
-      <button data-t="dawn"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M17 18a5 5 0 0 0-10 0"/><path d="M12 2v7M4.2 10.2l1.4 1.4M1 18h2M21 18h2M18.4 11.6l1.4-1.4M23 22H1M8 6l4-4 4 4"/></svg>Dawn</button>
-      <button data-t="day" class="on"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M2 12h2M20 12h2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/></svg>Daylight</button>
-      <button data-t="dusk"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M17 18a5 5 0 0 0-10 0"/><path d="M12 9V2M4.2 10.2l1.4 1.4M1 18h2M21 18h2M18.4 11.6l1.4-1.4M23 22H1M16 5l-4 4-4-4"/></svg>Dusk</button>
-      <button data-t="night"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8z"/></svg>Night</button>
+    <div class="fl snowbox" id="snowbar">
+      <div class="snowtop"><span>Snow depth <button class="livetog" id="liveSnow" title="Use the latest measured snow depth" aria-pressed="false" disabled><i></i><em id="liveLbl" style="font-style:normal">LIVE…</em></button></span><span class="snowright"><b id="depthv">72″</b><button id="snowFall" class="on" title="Falling snow" aria-label="Falling snow" aria-pressed="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M12 2v20M3.3 7l17.4 10M3.3 17 20.7 7M9 4l3 2 3-2M9 20l3-2 3 2M4 10.5l1-3.5-3.5-1M20 13.5l-1 3.5 3.5 1M4 13.5l1 3.5-3.5 1M20 10.5l-1-3.5 3.5-1"/></svg><span>Snowfall</span></button><button id="snowMin" title="Hide snow controls" aria-label="Hide snow controls" aria-expanded="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="m6 9 6 6 6-6"/></svg></button></span></div>
+      <div class="snowmid">
+        <div class="sl">
+  <input type="range" id="depth" min="0" max="150" step="1" value="72" aria-label="Snow depth in inches at mid-mountain">
+          <div class="ticks"><span>0</span><span>Early</span><span>Mid-season</span><span>Big year</span><span>150″</span></div>
+        </div>
+  <div class="presets">
+          <button data-d="0">Bare</button><button data-d="12">Dusting</button><button data-d="40">Early</button><button data-d="72">Typical</button><button data-d="130">Epic</button>
+        </div>
+      </div>
+      <div class="snowfoot"><small id="depthd"></small><small id="livesrc"></small></div>
     </div>
     <div class="fl" id="tools">
       <button id="orbit" title="Orbit the view" aria-label="Orbit"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M21 12a9 9 0 1 1-3-6.7"/><path d="M21 3v6h-6"/></svg></button>
@@ -888,8 +917,12 @@ for (const k of ['easy','int','adv','exp']){
 }
 
 const vis=(ids,on)=>ids.forEach(id=>map.getLayer(id)&&map.setLayoutProperty(id,'visibility',on?'visible':'none'));
+// snowfall toggle on the map's snow depth panel mirrors the 3D & effects switch
+function syncSnowFall(){ const on=document.querySelector('[data-l=snow]').checked, b=document.getElementById('snowFall'); b.classList.toggle('on',on); b.setAttribute('aria-pressed',on); }
+document.getElementById('snowFall').onclick=()=>{ const c=document.querySelector('[data-l=snow]'); c.checked=!c.checked; c.onchange(); };
 document.querySelectorAll('[data-l]').forEach(inp=>inp.onchange=()=>{
   const on=inp.checked, l=inp.dataset.l;
+  if (l==='snow') syncSnowFall();
   if (l==='runs') vis(['run-areas','run-glow','run-case','run-line','run-stripe','run-arrows','run-hit','run-names'],on);
   if (l==='runnames') vis(['run-names'],on);
   if (l==='lifts') vis(['lift-shadow','lift-line','lift-ends','lift-hit','lift-names'],on);
@@ -898,9 +931,13 @@ document.querySelectorAll('[data-l]').forEach(inp=>inp.onchange=()=>{
   if (l==='town') vis(['lot-bank','lot','road-bank','road','road-mark','road-label','bldg','bldg-roof'],on);
   if (l==='snow') setSnow(on);
 });
+// 0 up to a typical year, 1 at the top of the slider (same curve as the compositor's smoothstep(75,150));
+// lives in this classic script so both scripts can see it
+const deepOf=D=>{ const t=Math.min(1,Math.max(0,(D-75)/75)); return t*t*(3-2*t); };
 function setSnow(on){
   if (!map.setSnow) return;
-  map.setSnow(on?{density:0.55,intensity:0.7,color:'#ffffff',opacity:0.9,vignette:0.25,'flake-size':0.7,'center-thinning':0.2}:null);
+  const E=deepOf(window.snowDepthNow??72);  // heavier, bigger flakes as the slider heads for an epic year
+  map.setSnow(on?{density:0.55+0.4*E,intensity:0.7+0.3*E,color:'#ffffff',opacity:0.9,vignette:0.25+0.25*E,'flake-size':0.7+0.5*E,'center-thinning':0.2-0.15*E}:null);
 }
 document.getElementById('ex').oninput=e=>{const v=+e.target.value; map.setTerrain({source:'dem',exaggeration:v}); document.getElementById('exv').textContent=v.toFixed(1)+'×';};
 
@@ -947,6 +984,15 @@ let orbiting=false, raf;
 function orbitStep(){ if(!orbiting) return; map.rotateTo(map.getBearing()+0.08,{duration:0}); raf=requestAnimationFrame(orbitStep); }
 function stopOrbit(){ orbiting=false; cancelAnimationFrame(raf); document.getElementById('orbit').classList.remove('on'); }
 document.getElementById('orbit').onclick=()=>{ if(orbiting) return stopOrbit(); orbiting=true; document.getElementById('orbit').classList.add('on'); orbitStep(); };
+// snow bar can shrink to a pill (remembered between visits)
+function snowMin(min){
+  const bar=document.getElementById('snowbar'), b=document.getElementById('snowMin');
+  bar.classList.toggle('min',min); b.title=min?'Show snow controls':'Hide snow controls'; b.setAttribute('aria-label',b.title); b.setAttribute('aria-expanded',String(!min));
+  try{ localStorage.setItem('skimap_snowmin',min?'1':'0'); }catch(e){}
+}
+document.getElementById('snowMin').onclick=()=>snowMin(!document.getElementById('snowbar').classList.contains('min'));
+snowMin(localStorage.getItem('skimap_snowmin')==='1');
+
 // about / explainer dialog
 function aboutOn(on){ document.getElementById('about').classList.toggle('on',on); if (on) document.getElementById('aboutX').focus(); }
 document.getElementById('aboutOpen').onclick=()=>aboutOn(true);
@@ -1001,12 +1047,12 @@ import * as THREE from 'https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.m
 const DEMZ = 14, ORIGIN = [-120.255, 39.175];
 const SURFACE_LIFTS = ['magic_carpet','platter','t-bar','j-bar','rope_tow','drag_lift','zip_line'];
 const LIFT_SPEC = {
-  chair_lift:{span:105, towerH:11, gauge:2.6, spacing:24, speed:4.8, carrier:'chair'},
-  mixed_lift:{span:120, towerH:13, gauge:3.0, spacing:30, speed:5.0, carrier:'gondola'},
-  gondola:   {span:160, towerH:15, gauge:3.2, spacing:55, speed:5.5, carrier:'gondola'},
+  chair_lift:{span:105, towerH:14, gauge:2.6, spacing:24, speed:4.8, carrier:'chair'},
+  mixed_lift:{span:120, towerH:17, gauge:3.0, spacing:30, speed:5.0, carrier:'gondola'},
+  gondola:   {span:160, towerH:20, gauge:3.2, spacing:55, speed:5.5, carrier:'gondola'},
   cable_car: {span:650, towerH:28, gauge:7.0, spacing:0,  speed:10,  carrier:'tram'},
 };
-const fx = { on:{lifts:true, skiers:true, clouds:true, forest:true}, speed:1, ex:1.3, light:'day', ready:false, t:0, last:performance.now() };
+const fx = { on:{lifts:true, skiers:true, clouds:true, forest:true, rocks:true}, speed:1, ex:1.3, light:'day', ready:false, t:0, last:performance.now() };
 
 // ---------- DEM sampling (Mapbox Terrain-RGB, z14 ≈ 7.5 m/px) ----------
 const tiles = new Map();
@@ -1128,13 +1174,16 @@ const comp=(()=>{
   gl.attachShader(pr,sh(gl.FRAGMENT_SHADER,`precision highp float;
     uniform sampler2D tex; uniform float D; uniform vec4 blk; uniform vec4 box; uniform float fe; varying vec2 uv;
     void main(){
+      float E=smoothstep(75.,150.,D);  // 0 up to a typical year, 1 at the top of the slider
       vec4 s=texture2D(tex,uv); float code=floor(s.a*255.+0.5), cover;
       if (code<199.5){ float thr=pow(code/199.,2.)*200.; cover=smoothstep(thr*0.8,thr*1.25+3.,D); }
-      else { float t=(code-200.)/55.; float canopy=0.18+0.55*smoothstep(0.,90.,D); cover=mix(1.,canopy,t)*smoothstep(0.,8.,D); }
+      else { float t=(code-200.)/55.; float canopy=mix(0.18+0.55*smoothstep(0.,90.,D),0.97,E); cover=mix(1.,canopy,t)*smoothstep(0.,8.,D); }
+      // epic winters: wind-buffed, blinding fresh powder - rocks and texture drown, shade lifts
+      vec3 col=mix(s.rgb, s.rgb*0.55+vec3(0.44,0.455,0.47), E*0.6);
       vec2 g=mix(blk.xy,blk.zw,uv);
       float ex=min(smoothstep(box.x-fe,box.x+fe,g.x),1.-smoothstep(box.z-fe,box.z+fe,g.x));
       float ey=min(smoothstep(box.y-fe,box.y+fe,g.y),1.-smoothstep(box.w-fe,box.w+fe,g.y));
-      gl_FragColor=vec4(s.rgb, cover*min(ex,ey)*step(0.5,D));
+      gl_FragColor=vec4(col, cover*min(ex,ey)*step(0.5,D));
     }`));
   gl.linkProgram(pr); gl.useProgram(pr);
   const buf=gl.createBuffer(); gl.bindBuffer(gl.ARRAY_BUFFER,buf);
@@ -1157,7 +1206,7 @@ const comp=(()=>{
 })();
 
 const BLOCK=3; // 3×3 satellite tiles (@2x) per canvas source
-const snow={blocks:[], on:true, view:'photo', depth:+document.getElementById('depth').value, trees:[]};
+const snow={blocks:[], on:true, view:'photo', depth:+document.getElementById('depth').value, trees:[], rocks:[]};
 function loadImg(src){ return new Promise(res=>{ const i=new Image(); i.crossOrigin='anonymous'; i.onload=()=>res(i); i.onerror=()=>res(null); i.src=src; }); }
 
 async function bakeBlock(R,bx,by,nx,ny){
@@ -1197,6 +1246,13 @@ async function bakeBlock(R,bx,by,nx,ny){
     const jx=Math.min(W-1,x+((Math.random()*6)|0)-3), jy=Math.min(H-1,y+((Math.random()*6)|0)-3), a=p[(jy*W+jx)*4+3];
     if (a>=218 && Math.random()<0.85) snow.trees.push(bx+jx/512, by+jy/512, (a-200)/55);
   }
+  // sample cliff-steep ground for rock outcrops (~9 m grid); steeper → more likely, like the Palisades & the Fingers
+  if (R.forest) for (let y=2;y<H;y+=5) for (let x=2;x<W;x+=5){
+    const jx=Math.min(W-1,x+((Math.random()*5)|0)-2), jy=Math.min(H-1,y+((Math.random()*5)|0)-2);
+    mosLookup(R.mos,(bx+jx/512)/toDem,(by+jy/512)/toDem,Q); const sl=Q[2];
+    if (sl<33 || p[(jy*W+jx)*4+3]===199) continue;
+    if (Math.random()<smooth(33,50,sl)*0.9) snow.rocks.push(bx+jx/512, by+jy/512, sl);
+  }
   return {W,H,tex:comp.upload(id)};
 }
 
@@ -1232,6 +1288,7 @@ async function buildSnow(){
   const near=REGIONS[0], far=REGIONS[1];
   await buildRegion(near);
   buildForest(); // trees were sampled while the resort was baked
+  buildRocks();
   status('Loading the Tahoe basin…');
   await loadDEM(far.demz, far.bbox);
   await buildRegion(far, snow.blocks[0].sid); // slide the basin layers beneath the resort layers
@@ -1245,7 +1302,7 @@ function recomposite(){
     for (const b of snow.blocks) comp.draw(b,snow.depth);
     for (const b of snow.blocks) map.getSource(b.sid)?.play();
     clearTimeout(pauseT); pauseT=setTimeout(()=>snow.blocks.forEach(b=>map.getSource(b.sid)?.pause()),250);
-    updateForestSnow(); map.triggerRepaint();
+    updateForestSnow(); updateRockSnow(); map.triggerRepaint();
   });
 }
 // ---- live snow depth ----------------------------------------------------------------------------------------
@@ -1286,8 +1343,17 @@ fetchLiveSnow().then(v=>{
   if (liveSnow.on) applyLiveDepth(); liveUI();
 });
 
+// deep-snow extras outside the compositor: roof slabs, plow banks and the snowfall itself scale with the depth
+let bankW=null;
+function applyDeepExtras(D){
+  if (!map || !map.getLayer) return;
+  const E=deepOf(D);
+  if (map.getLayer('bldg-roof')) map.setPaintProperty('bldg-roof','fill-extrusion-height',['+',['get','height'],0.9+2.8*E]);
+  if (map.getLayer('road-bank')){ bankW=bankW||map.getPaintProperty('road-bank','line-width'); const k=1+1.1*E; map.setPaintProperty('road-bank','line-width',bankW.map((v,i)=>i>=4&&i%2===0?['*',k,v]:v)); }
+  if (document.querySelector('[data-l=snow]')?.checked) setSnow(true);
+}
 function setDepth(D){
-  snow.depth=D;
+  snow.depth=D; window.snowDepthNow=D; applyDeepExtras(D);
   const at=z=>Math.round(D*elevFactor(z));
   document.getElementById('depthv').textContent=`${D}″`;
   document.getElementById('depthd').textContent= D===0 ? 'Bare ground — summer imagery' : `≈${at(1890)}″ at base · ${D}″ mid · ${at(2745)}″ summit`;
@@ -1302,7 +1368,7 @@ function applySnow(){ for (const b of snow.blocks) map.getLayer(b.sid)&&map.setL
 // ---------- 3D snowy conifer forest ----------
 // One shared low-poly fir (three tiers); vertex colours blend needle green → snow on upward-facing
 // branches, re-tinted live from the depth slider. Instances sit on the DEM at the sampled canopy points.
-const forest={mesh:null, geo:null, frost:null};
+const forest={mesh:null, geo:null, frost:null, deepU:{value:0}};
 function firGeometry(){
   const parts=[[5.2,9,4.5],[4.0,8,9.5],[2.6,7,14.5],[1.2,4.5,18.5]]; // radius, height, base z (for an 20 m tree)
   const pos=[], nor=[], frost=[];
@@ -1322,16 +1388,166 @@ function firGeometry(){
   g.setAttribute('color',new THREE.Float32BufferAttribute(new Float32Array(pos.length),3));
   forest.frost=frost; return g;
 }
+// ---------- rock outcrops ----------
+// Dark volcanic cliff buttresses standing on every cliff-steep patch of the DEM (the Palisades, the Fingers, the Headwall,
+// Alpine's cliff bands). They run along the contour like a cliff band. Snow caps their ledges as the pack builds,
+// and they sink into it with depth: small rocks vanish in a typical year and only the big walls survive an epic one.
+const rocks={mesh:null, geo:null, up:null, tone:null, sinkU:{value:0}, shell:null, shellGeo:null, pillowU:{value:0}};
+const FEATURES=[ // named rock features: label sits on the steepest outcrops near each seed point
+  {name:'The Palisades', seed:[-120.2712,39.1818], r:420},
+  {name:'The Fingers',   seed:[-120.2400,39.1893], r:260},
+];
+let featMarkers=[];
+function rockGeometry(){
+  // one cliff segment = a craggy buttress: a block (2 wide along x, ~0.8 deep, buried 0.5 below ground) whose top is
+  // a ragged skyline, whose face is cut by gullies, and whose sides step into small ledges that hold snow.
+  const N=(x,y,z)=>Math.sin(x*3.1+y*1.7+z*2.3)*0.5+Math.sin(x*7.3-z*5.1+1.3)*0.3+Math.sin(y*11.7+x*9.1+z*13.3)*0.2;
+  const g0=new THREE.BoxGeometry(2,0.8,1,12,4,8); g0.translate(0,0,0); const P=g0.attributes.position.array;
+  for (let i=0;i<P.length;i+=3){
+    let x=P[i], y=P[i+1], z=P[i+2]+0.5;                         // z: 0 (base) .. 1 (top)
+    const top=0.78+0.16*Math.cos(x*1.2)+0.07*Math.sin(x*4.7+0.8)+0.03*Math.sin(x*13.1); // ragged skyline
+    let zz=-0.5+z*(top+0.5);
+    zz+=0.035*Math.sin(zz*28+x*3);                                // terraced ledges
+    const taper=1-0.12*Math.max(0,zz)/Math.max(0.3,top);          // narrower toward the top
+    const gully=0.3*Math.pow(Math.max(0,Math.sin(x*5.2+1.1)),2);             // vertical gullies cut the face
+    y=y*taper*(1-gully*(y>0?1:0.4))+0.12*N(x,y,zz);
+    x=x*(1-0.06*Math.max(0,zz))+0.06*N(zz,x,y);
+    zz+=0.06*N(y,zz,x)*Math.max(0,zz);
+    P[i]=x; P[i+1]=y; P[i+2]=zz;
+  }
+  rocks.shellGeo=snowShell(g0);
+  const g=g0.toNonIndexed(); g.computeVertexNormals();
+  const n=g.attributes.position.count, pos=g.attributes.position.array, up=new Float32Array(n), tone=new Float32Array(n), sp=new Float32Array(n);
+  const rnd=(i)=>{ const v=Math.sin(i*91.345+17.17)*43758.5453; return v-Math.floor(v); };
+  for (let v=0;v<n;v++){ const fc=Math.floor(v/3), z=pos[v*3+2];
+    up[v]=g.attributes.normal.array[v*3+2]; tone[v]=(0.7+0.35*Math.min(1,Math.max(0,z+0.2)))*(0.82+0.36*rnd(fc+11)); sp[v]=rnd(fc*1.7+3); }
+  g.setAttribute('color',new THREE.Float32BufferAttribute(new Float32Array(n*3),3));
+  rocks.up=up; rocks.tone=tone; rocks.spk=sp; return g;
+}
+function snowShell(g0){
+  // weld the block's seams, then relax it twice: a soft, rounded copy of the crag that the vertex shader inflates
+  const P=g0.attributes.position.array, I=g0.index.array, key=new Map(), remap=new Int32Array(P.length/3), pos=[];
+  for (let v=0;v<P.length/3;v++){ const k=Math.round(P[v*3]*1e4)+','+Math.round(P[v*3+1]*1e4)+','+Math.round(P[v*3+2]*1e4);
+    let id=key.get(k); if (id===undefined){ id=pos.length/3; key.set(k,id); pos.push(P[v*3],P[v*3+1],P[v*3+2]); } remap[v]=id; }
+  const idx=Array.from(I,i=>remap[i]), n=pos.length/3, nb=Array.from({length:n},()=>new Set());
+  for (let t=0;t<idx.length;t+=3){ const [a,b,c]=[idx[t],idx[t+1],idx[t+2]]; nb[a].add(b).add(c); nb[b].add(a).add(c); nb[c].add(a).add(b); }
+  let p=Float32Array.from(pos);
+  for (let it=0;it<2;it++){ const q=new Float32Array(p.length);
+    for (let v=0;v<n;v++){ let sx=0,sy=0,sz=0; for (const u of nb[v]){ sx+=p[u*3]; sy+=p[u*3+1]; sz+=p[u*3+2]; } const m=nb[v].size||1;
+      q[v*3]=p[v*3]*0.5+sx/m*0.5; q[v*3+1]=p[v*3+1]*0.5+sy/m*0.5; q[v*3+2]=p[v*3+2]*0.5+sz/m*0.5; }
+    p=q; }
+  const g=new THREE.BufferGeometry(); g.setAttribute('position',new THREE.BufferAttribute(p,3)); g.setIndex(idx); g.computeVertexNormals();
+  return g;
+}
+function updateRockSnow(){
+  if (!rocks.geo) return;
+  const D=snow.depth, E=deepOf(D), cap=D<=0?0:smooth(0,55,D), col=rocks.geo.attributes.color.array;
+  const rock=[0.25,0.22,0.19], snowC=[1.0,1.0,1.0];
+  // flat ledges hold snow first, faces get a speckled rime; in a big year even the walls are plastered
+  const thr=0.7-0.3*cap-0.3*E;
+  for (let v=0;v<rocks.up.length;v++){
+    const ledge=Math.min(1,Math.max(0,(rocks.up[v]-thr)/0.2)), dust=rocks.spk[v]<0.05+0.25*cap+0.35*E?1:0;
+    const a=Math.min(1,ledge*cap+dust*(0.15+0.75*cap)*cap+E*0.25), t=rocks.tone[v];
+    for (let k=0;k<3;k++) col[v*3+k]=rock[k]*t+(snowC[k]-rock[k]*t)*a;
+  }
+  rocks.geo.attributes.color.needsUpdate=true;
+  rocks.sinkU.value=D*0.0254*1.15; // the pack (with a little wind-loading) swallows the base of every rock
+  // snow pillows: a rounded cap that builds on every ledge and top, fattening into big soft mounds in an epic year
+  rocks.pillowU.value=D<10?0:D*0.0254*(0.3+1.0*E)*smooth(10,30,D);
+  if (rocks.shell) rocks.shell.visible=rocks.pillowU.value>0.05;
+}
+function buildRocks(){
+  if (!O || !snow.rocks.length) return;
+  if (!townIdx) buildTownIndex(); if (!runIdx) buildRunIndex(); if (!liftIdx && data.lifts) buildLiftIndex();
+  clearGroup(groups.rocks);
+  rocks.geo=rocks.geo||rockGeometry(); updateRockSnow();
+  const r=snow.rocks, n=Math.min(60000,r.length/3), stride=(r.length/3)/n, z15=2**15;
+  const mat=new THREE.MeshLambertMaterial({vertexColors:true, flatShading:true, side:THREE.DoubleSide});
+  mat.onBeforeCompile=sh=>{ sh.uniforms.uSink=rocks.sinkU;
+    sh.vertexShader=sh.vertexShader.replace('void main() {','uniform float uSink;\nvoid main() {')
+      .replace('#include <project_vertex>','vec4 mvPosition=vec4(transformed,1.0);\n#ifdef USE_INSTANCING\n  mvPosition=instanceMatrix*mvPosition;\n#endif\n  mvPosition.z-=uSink;\n  mvPosition=modelViewMatrix*mvPosition;\n  gl_Position=projectionMatrix*mvPosition;'); };
+  const mesh=new THREE.InstancedMesh(rocks.geo,mat,n);
+  const M=new THREE.Matrix4(), q=new THREE.Quaternion(), Z=new THREE.Vector3(0,0,1), V=new THREE.Vector3(), Sc=new THREE.Vector3(), C=new THREE.Color();
+  const pts=[];
+  for (let k=0;k<n;k++){
+    const j=Math.floor(k*stride)*3, lon=r[j]/z15*360-180, lat=Math.atan(Math.sinh(Math.PI*(1-2*r[j+1]/z15)))*180/Math.PI, sl=r[j+2];
+    const nr=onRun(lon,lat), nl=liftIdx?nearLift(lon,lat):0;
+    if (onTown(lon,lat) || nr===2 || nl===2 || Math.random()>0.35+0.3*smooth(33,45,sl)){ M.makeScale(0,0,0); mesh.setMatrixAt(k,M); continue; }
+    const [x,y]=local(lon,lat), gx=(groundXY(x+5,y)-groundXY(x-5,y))/10, gy=(groundXY(x,y+5)-groundXY(x,y-5))/10;
+    const big=smooth(36,54,sl), w=(nr||nl?Math.min(nl?11:14,10+30*big):10+30*big)*(0.8+Math.random()*0.4), hgt=(nl?Math.min(8,5+35*big):5+35*big)*(0.7+Math.random()*0.5);
+    q.setFromAxisAngle(Z,Math.atan2(gy,gx)+Math.PI/2+(Math.random()-0.5)*0.9); // long axis along the contour
+    V.set(x,y,ground(lon,lat)); Sc.set(w/2*(Math.random()<0.5?-1:1), w/2*(0.6+Math.random()*0.5), hgt);
+    M.compose(V,q,Sc); mesh.setMatrixAt(k,M);
+    const tv=0.85+Math.random()*0.3, li=Math.random()<0.35?Math.random()*0.5:0; // some faces carry yellow-green lichen
+    mesh.setColorAt(k,C.setRGB(tv*(1+0.15*li),tv*(1+0.25*li),tv*(1-0.25*li)));
+    pts.push(lon,lat,sl);
+  }
+  mesh.frustumCulled=false; rocks.mesh=mesh; groups.rocks.add(mesh);
+  const smat=new THREE.MeshLambertMaterial({color:0xffffff, emissive:0x4a4f58}); // bright powder: lifted shade so it never reads grey
+  smat.onBeforeCompile=sh=>{ sh.uniforms.uSink=rocks.sinkU; sh.uniforms.uPillow=rocks.pillowU;
+    sh.vertexShader=sh.vertexShader.replace('void main() {','uniform float uSink; uniform float uPillow;\nvoid main() {')
+      .replace('#include <project_vertex>',`vec4 wp=vec4(transformed,1.0); vec3 wn=objectNormal;
+#ifdef USE_INSTANCING
+  mat3 m=mat3(instanceMatrix); wp=instanceMatrix*wp;
+  wn=m*(objectNormal/vec3(dot(m[0],m[0]),dot(m[1],m[1]),dot(m[2],m[2])));
+#endif
+  wn=normalize(wn);
+  float up=clamp(wn.z,-1.,1.), k=uPillow*(0.12+0.88*smoothstep(-0.15,0.7,up));   // thick on tops & ledges, thin on faces, none under overhangs
+  wp.xyz+=wn*k; wp.z+=k*0.35*max(up,0.); wp.z-=uSink;
+  vec4 mvPosition=modelViewMatrix*wp; gl_Position=projectionMatrix*mvPosition;`); };
+  const shell=new THREE.InstancedMesh(rocks.shellGeo,smat,n); shell.instanceMatrix=mesh.instanceMatrix;
+  shell.frustumCulled=false; rocks.shell=shell; groups.rocks.add(shell); updateRockSnow(); applyVis();
+  // label the named features on the steepest outcrops near each seed
+  featMarkers.forEach(m=>m.remove()); featMarkers=[];
+  for (const f of FEATURES){
+    let sx=0, sy=0, sw=0; const kx=Math.cos(f.seed[1]*Math.PI/180)*111320;
+    for (let i=0;i<pts.length;i+=3){ const dx=(pts[i]-f.seed[0])*kx, dy=(pts[i+1]-f.seed[1])*110540;
+      if (dx*dx+dy*dy>f.r*f.r || pts[i+2]<42) continue; const w=(pts[i+2]-40)**2; sx+=pts[i]*w; sy+=pts[i+1]*w; sw+=w; }
+    const ll=sw?[sx/sw,sy/sw]:f.seed, el=document.createElement('div'); el.className='peak feat';
+    el.innerHTML=`<div class="p">${f.name}<em>cliffs</em></div><div class="t"></div>`;
+    featMarkers.push(new mapboxgl.Marker({element:el,anchor:'bottom'}).setLngLat(ll).addTo(map));
+  }
+  applyVis();
+}
+
 function updateForestSnow(){
   if (!forest.geo) return;
   const D=snow.depth, load=D<=0?0:0.25+0.7*smooth(0,100,D), col=forest.geo.attributes.color.array;
   const needle=[0.10,0.20,0.13], snowC=[0.93,0.96,1.0], bark=[0.22,0.16,0.12];
-  forest.frost.forEach((f,i)=>{ const c= f<0?bark : needle.map((n,k)=>n+(snowC[k]-n)*Math.min(1,f*load*1.25));
+  const E=deepOf(D); forest.deepU.value=E;
+  forest.frost.forEach((f,i)=>{ const c= f<0?bark : needle.map((n,k)=>{ const v=n+(snowC[k]-n)*Math.min(1,f*load*1.25); return v+(snowC[k]-v)*E*0.85; });
     col[i*3]=c[0]; col[i*3+1]=c[1]; col[i*3+2]=c[2]; });
   forest.geo.attributes.color.needsUpdate=true;
 }
 // Spatial hash of buildings / lots / roads so no fir grows on a roof or in the middle of a road
 // (dark roofs and asphalt look like canopy in the satellite photo).
+let liftIdx=null;
+function buildLiftIndex(){ // ~5.5 m cells: 2 = lift corridor (≤ ~17 m), 1 = beside it (≤ ~33 m)
+  const C=0.00005, set=new Map(), kx=Math.cos(39.19*Math.PI/180);
+  const mark=(lon,lat)=>{ const cx=Math.floor(lon/C*kx), cy=Math.floor(lat/C); for (let i=-6;i<=6;i++) for (let j=-6;j<=6;j++){ const d=i*i+j*j; if (d>36) continue; const k=(cx+i)+','+(cy+j), l=d<=9?2:1; if ((set.get(k)||0)<l) set.set(k,l); } };
+  for (const f of (data.lifts?.features||[])){
+    const L=f.geometry?.type==='LineString'?f.geometry.coordinates:null; if (!L) continue;
+    for (let i=1;i<L.length;i++){ const [a,b]=[L[i-1],L[i]], n=Math.max(1,Math.ceil(Math.hypot((b[0]-a[0])*kx,b[1]-a[1])/0.00004));
+      for (let t=0;t<=n;t++) mark(a[0]+(b[0]-a[0])*t/n, a[1]+(b[1]-a[1])*t/n); }
+  }
+  liftIdx={C,set,kx};
+}
+const nearLift=(lon,lat)=>liftIdx.set.get(Math.floor(lon/liftIdx.C*liftIdx.kx)+','+Math.floor(lat/liftIdx.C))||0;
+let runIdx=null;
+function buildRunIndex(){ // ~5.5 m cells: 2 = on the run line, 1 = alongside it (≤ ~16 m)
+  const C=0.00005, set=new Map(), kx=Math.cos(39.19*Math.PI/180);
+  const mark=(lon,lat)=>{ const cx=Math.floor(lon/C*kx), cy=Math.floor(lat/C); for (let i=-3;i<=3;i++) for (let j=-3;j<=3;j++){ const d=i*i+j*j; if (d>9) continue; const k=(cx+i)+','+(cy+j), l=d<=1?2:1; if ((set.get(k)||0)<l) set.set(k,l); } };
+  for (const f of (data.runs?.features||[])){
+    const g=f.geometry; if (!g || f.properties.area) continue;
+    const lines=g.type==='LineString'?[g.coordinates]:g.type==='MultiLineString'?g.coordinates:[];
+    for (const L of lines) for (let i=1;i<L.length;i++){
+      const [a,b]=[L[i-1],L[i]], d=Math.hypot((b[0]-a[0])*kx,b[1]-a[1]), n=Math.max(1,Math.ceil(d/0.00004));
+      for (let t=0;t<=n;t++) mark(a[0]+(b[0]-a[0])*t/n, a[1]+(b[1]-a[1])*t/n);
+    }
+  }
+  runIdx={C,set,kx};
+}
+const onRun=(lon,lat)=>runIdx.set.get(Math.floor(lon/runIdx.C*runIdx.kx)+','+Math.floor(lat/runIdx.C))||0;
 let townIdx=null;
 function buildTownIndex(){
   const cell=0.0006, idx=new Map(), kx=Math.cos(39.19*Math.PI/180);
@@ -1413,6 +1629,10 @@ function buildForest(){
   forest.geo=forest.geo||firGeometry(); updateForestSnow();
   const t=snow.trees, n=Math.min(170000,t.length/3), stride=(t.length/3)/n;
   const mat=new THREE.MeshLambertMaterial({vertexColors:true});
+  // deep snow: sink each fir into the snowpack and fatten its plastered branches (uDeep 0→1 past a typical year)
+  mat.onBeforeCompile=sh=>{ sh.uniforms.uDeep=forest.deepU;
+    sh.vertexShader=sh.vertexShader.replace('void main() {','uniform float uDeep;\nvoid main() {')
+      .replace('#include <begin_vertex>','#include <begin_vertex>\n  transformed.xy*=1.0+uDeep*0.3*smoothstep(4.0,7.0,transformed.z);\n  transformed.z-=uDeep*4.5;'); };
   const mesh=new THREE.InstancedMesh(forest.geo,mat,n);
   const M=new THREE.Matrix4(), q=new THREE.Quaternion(), Z=new THREE.Vector3(0,0,1), V=new THREE.Vector3(), S=new THREE.Vector3(), C=new THREE.Color();
   const z15=2**15;
@@ -1465,7 +1685,7 @@ function at(path, d, out){ // position + heading on a resampled path
 const scene=new THREE.Scene(), camera=new THREE.Camera();
 const hemi=new THREE.HemisphereLight(0xdfe9ff, 0x6b6f78, 1.6); scene.add(hemi);
 const sun=new THREE.DirectionalLight(0xffffff, 2.2); sun.position.set(-0.5,-0.6,1); scene.add(sun);
-const groups={lifts:new THREE.Group(), skiers:new THREE.Group(), clouds:new THREE.Group(), forest:new THREE.Group()};
+const groups={lifts:new THREE.Group(), skiers:new THREE.Group(), clouds:new THREE.Group(), forest:new THREE.Group(), rocks:new THREE.Group()};
 Object.values(groups).forEach(g=>scene.add(g));
 let lifts=[], skiers=[], clouds=[], carriers={}, skierMesh=null, towerLights=null;
 
@@ -1536,7 +1756,7 @@ function buildLifts(){
         for (let k=(i?1:0);k<=n;k++){
           const t=k/n, lon=a.lon+(b.lon-a.lon)*t, lat=a.lat+(b.lat-a.lat)*t;
           let z=a.top+(b.top-a.top)*t - sag*4*t*(1-t);
-          z=Math.max(z, ground(lon,lat)+ (kind==='cable_car'?12:5));
+          z=Math.max(z, ground(lon,lat)+ (kind==='cable_car'?14:8));
           pts.push([a.x+(b.x-a.x)*t + nx*spec.gauge*s, a.y+(b.y-a.y)*t + ny*spec.gauge*s, z]);
         }
       } return pts; };
@@ -2216,7 +2436,9 @@ const layer={
     if (!fx.ready) return;
     const now=performance.now(), dt=Math.min(0.1,(now-fx.last)/1000); fx.last=now;
     animate(dt);
-    groups.forest.visible=fx.on.forest && map.getZoom()>12.4; // trees are sub-pixel when zoomed far out
+    groups.forest.visible=fx.on.forest && map.getZoom()>12.4;
+  groups.rocks.visible=fx.on.rocks && map.getZoom()>12.4;
+  for (const m of featMarkers) m.getElement().style.display=document.querySelector('[data-l=peaks]')?.checked?'flex':'none'; // trees are sub-pixel when zoomed far out
     { // aerial lift line: bold when zoomed out, slim close up so cables & chairs stay visible
       const cv=map.getCanvas(), z=map.getZoom(), u=liftLineMat.uniforms;
       u.res.value.set(cv.width,cv.height);
@@ -2229,7 +2451,7 @@ const layer={
   }
 };
 
-function rebuild(){ buildLifts(); buildSkiers(); buildClouds(); buildForest(); buildEggs(); setLight(fx.light); applyVis(); }
+function rebuild(){ buildLifts(); buildSkiers(); buildClouds(); buildForest(); buildRocks(); buildEggs(); setLight(fx.light); applyVis(); }
 function applyVis(){
   groups.lifts.visible=fx.on.lifts; groups.skiers.visible=fx.on.skiers; groups.clouds.visible=fx.on.clouds;
   groups.forest.visible=fx.on.forest && map.getZoom()>12.4;
