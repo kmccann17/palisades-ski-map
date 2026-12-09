@@ -629,6 +629,8 @@ function introFrame(now){
 
 function start(){
   mapboxgl.accessToken = token;
+  if (!DIRECTOR){ const d=Object.getOwnPropertyDescriptor(window,'devicePixelRatio')||Object.getOwnPropertyDescriptor(Window.prototype,'devicePixelRatio'); // hi-DPI: draw at 1.5x, near-indistinguishable on satellite + terrain and ~45% fewer pixels than 2x
+    if (d && d.get) try { Object.defineProperty(window,'devicePixelRatio',{configurable:true,get:()=>Math.min(1.5,d.get.call(window)||1)}); } catch(e){} }
   map = new mapboxgl.Map({
     container:'map', style:'mapbox://styles/mapbox/standard-satellite',
     ...AREAS.palisades, // load the tiles the intro will land on while the clouds hide it
@@ -2276,7 +2278,7 @@ function addCloudShade(){
   if (map.getSource('cshade')) return;
   const c=document.createElement('canvas'); c.width=c.height=256; cshade.g=c.getContext('2d');
   const p=0.03; cshade.bb=[BBOX[1]-p*1.3,BBOX[0]-p,BBOX[3]+p*1.3,BBOX[2]+p]; const [w,s_,e,n]=cshade.bb;
-  map.addSource('cshade',{type:'canvas',canvas:c,animate:true,coordinates:[[w,n],[e,n],[e,s_],[w,s_]]});
+  map.addSource('cshade',{type:'canvas',canvas:c,animate:false,coordinates:[[w,n],[e,n],[e,s_],[w,s_]]});
   map.addLayer({id:'cshade',type:'raster',source:'cshade',slot:'middle',paint:{'raster-opacity':0,'raster-fade-duration':0,'raster-emissive-strength':1}},map.getLayer('lot-bank')?'lot-bank':'run-areas');
 }
 function cloudShadeTick(dt){
@@ -2285,7 +2287,7 @@ function cloudShadeTick(dt){
   if (op!==cshade.op){ cshade.op=op; map.setPaintProperty('cshade','raster-opacity',op); }
   if (!op || (cshade.acc+=dt)<0.2) return; cshade.acc=0;
   const g=cshade.g, N=256, [w,s_,e,n]=cshade.bb, d=sun.position.clone().normalize(); g.clearRect(0,0,N,N);
-  if (d.z<0.05) return;
+  if (d.z<0.05){ const src=map.getSource('cshade'); if (src){ src.play(); src.pause(); } return; }
   for (const c of clouds){ if (!c.visible) continue;
     const x=c.position.x, y=c.position.y, l0=toLL(x,y), zg=ground(l0.lng,l0.lat), h=Math.max(0,c.position.z-zg)/d.z;
     const ll=toLL(x-d.x*h, y-d.y*h), X=(ll.lng-w)/(e-w)*N, Y=(n-ll.lat)/(n-s_)*N;
@@ -2294,6 +2296,7 @@ function cloudShadeTick(dt){
     for (const [ox,oy,rr] of lobes){ const lx=X+ox*R, ly=Y+oy*R, r=rr*R, gr=g.createRadialGradient(lx,ly,0,lx,ly,r);
       gr.addColorStop(0,`rgba(24,44,96,${a*0.55})`); gr.addColorStop(0.6,`rgba(24,44,96,${a*0.3})`); gr.addColorStop(1,'rgba(24,44,96,0)');
       g.fillStyle=gr; g.fillRect(lx-r,ly-r,2*r,2*r); } }
+  const src=map.getSource('cshade'); if (src){ src.play(); src.pause(); } // pause() re-uploads the canvas once
 }
 
 // ---- the village: real 3D buildings with pitched, snow-covered roofs, eaves, timber siding and windows that light up
@@ -2473,12 +2476,16 @@ function postRender(gl){
     down(T.dA,T.S.t,W,H,0); blur(T.dA,T.dB,1);
     down(T.bA,T.S.t,W,H,T.th); blur(T.bA,T.bB,1); blur(T.bA,T.bB,2);
     down(T.cA,T.bA.t,T.bA.w,T.bA.h,0); blur(T.cA,T.cB,1.5); blur(T.cA,T.cB,3);
-    if (T.n%45===0){ // average brightness from the smallest mip of the quarter-size frame (a readback, so not every frame)
+    if (T.fence){ const st=gl.clientWaitSync(T.fence,0,0); if (st===gl.ALREADY_SIGNALED || st===gl.CONDITION_SATISFIED){ gl.deleteSync(T.fence); T.fence=null;
+      gl.bindBuffer(gl.PIXEL_PACK_BUFFER,T.pbo); gl.getBufferSubData(gl.PIXEL_PACK_BUFFER,0,T.px); gl.bindBuffer(gl.PIXEL_PACK_BUFFER,null);
+      const L=(0.2126*T.px[0]+0.7152*T.px[1]+0.0722*T.px[2])/255; T.goal=Math.min(1.1,Math.max(0.93,Math.pow(0.6/Math.max(0.05,L),0.3))); } }
+    else if (T.n%45===0){ // average brightness from the smallest mip of the quarter-size frame, read back asynchronously
       gl.bindTexture(gl.TEXTURE_2D,T.dA.t); gl.generateMipmap(gl.TEXTURE_2D);
       const lv=Math.floor(Math.log2(Math.max(T.dA.w,T.dA.h)));
       if (!T.lumF){ T.lumF=gl.createFramebuffer(); gl.bindFramebuffer(gl.FRAMEBUFFER,T.lumF); gl.framebufferTexture2D(gl.FRAMEBUFFER,gl.COLOR_ATTACHMENT0,gl.TEXTURE_2D,T.dA.t,lv); }
-      gl.bindFramebuffer(gl.FRAMEBUFFER,T.lumF); gl.readPixels(0,0,1,1,gl.RGBA,gl.UNSIGNED_BYTE,T.px);
-      const L=(0.2126*T.px[0]+0.7152*T.px[1]+0.0722*T.px[2])/255; T.goal=Math.min(1.1,Math.max(0.93,Math.pow(0.6/Math.max(0.05,L),0.3)));
+      if (!T.pbo){ T.pbo=gl.createBuffer(); gl.bindBuffer(gl.PIXEL_PACK_BUFFER,T.pbo); gl.bufferData(gl.PIXEL_PACK_BUFFER,4,gl.STREAM_READ); }
+      gl.bindFramebuffer(gl.FRAMEBUFFER,T.lumF); gl.bindBuffer(gl.PIXEL_PACK_BUFFER,T.pbo); gl.readPixels(0,0,1,1,gl.RGBA,gl.UNSIGNED_BYTE,0); gl.bindBuffer(gl.PIXEL_PACK_BUFFER,null);
+      T.fence=gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE,0);
     }
     T.n++; const now=performance.now(), dt=Math.min(0.2,(now-(T.t||now))/1000); T.t=now; T.gain+=((T.goal||1)-T.gain)*Math.min(1,dt*0.6);
     pass('comp',null,[T.S.t,T.bA.t,T.cA.t,T.dA.t],u=>{ gl.uniform1i(u.sc,0); gl.uniform1i(u.b1,1); gl.uniform1i(u.b2,2); gl.uniform1i(u.df,3);
@@ -3513,13 +3520,13 @@ const layer={
     { // aerial lift line: bold when zoomed out, slim close up so cables & chairs stay visible
       const cv=map.getCanvas(), z=map.getZoom(), u=liftLineMat.uniforms;
       u.res.value.set(cv.width,cv.height);
-      u.width.value=(z<14?3.2:z<16?3.2-(z-14)*0.8:1.6)*devicePixelRatio;
+      u.width.value=(z<14?3.2:z<16?3.2-(z-14)*0.8:1.6)*(cv.width/(cv.clientWidth||cv.width)); // the canvas's real pixel ratio (capped above)
       u.opacity.value=z<15.5?1:Math.max(0.55,1-(z-15.5)*0.3); if (fx.real) u.opacity.value=0; // Realistic: cables and chairs only
     }
     hero.frame(); look4Frame(dt); heroShadow(this.r,gl);
     camera.projectionMatrix=new THREE.Matrix4().fromArray(matrix).multiply(fx.L);
     this.r.resetState(); this.r.render(scene,camera);
-    if (fx.speed>0) map.triggerRepaint();
+    if (fx.speed>0){ if (!DIRECTOR && !follow.s && performance.now()-(fx.moveT||0)>1500){ if (!fx.idleT) fx.idleT=setTimeout(()=>{ fx.idleT=0; map.triggerRepaint(); },28); } else map.triggerRepaint(); }
   }
 };
 
@@ -3562,6 +3569,7 @@ async function init(){
   map.addLayer({...layer, slot:'top'}); addCloudShade(); if (post.on) map.addLayer({...postLayer, slot:'top'});
   // labels always draw last: above the 3D forest, lifts, skiers and clouds
   for (const id of ['lift-ends','run-names','lift-names']) if (map.getLayer(id)) map.moveLayer(id);
+  map.on('move',()=>{ fx.moveT=performance.now(); }); fx.moveT=performance.now();
   fx.ready=true; fx.last=performance.now(); map.triggerRepaint();
   wireEggs();
   wireFollow();
