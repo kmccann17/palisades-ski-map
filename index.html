@@ -629,7 +629,7 @@ function introFrame(now){
 
 function start(){
   mapboxgl.accessToken = token;
-  if (!DIRECTOR){ const d=Object.getOwnPropertyDescriptor(window,'devicePixelRatio')||Object.getOwnPropertyDescriptor(Window.prototype,'devicePixelRatio'); // hi-DPI: draw at 1.5x, near-indistinguishable on satellite + terrain and ~45% fewer pixels than 2x
+  { const d=Object.getOwnPropertyDescriptor(window,'devicePixelRatio')||Object.getOwnPropertyDescriptor(Window.prototype,'devicePixelRatio'); // hi-DPI: draw at 1.5x, near-indistinguishable on satellite + terrain and ~45% fewer pixels than 2x
     if (d && d.get) try { Object.defineProperty(window,'devicePixelRatio',{configurable:true,get:()=>Math.min(1.5,d.get.call(window)||1)}); } catch(e){} }
   map = new mapboxgl.Map({
     container:'map', style:'mapbox://styles/mapbox/standard-satellite',
@@ -3526,7 +3526,7 @@ const layer={
     hero.frame(); look4Frame(dt); heroShadow(this.r,gl);
     camera.projectionMatrix=new THREE.Matrix4().fromArray(matrix).multiply(fx.L);
     this.r.resetState(); this.r.render(scene,camera);
-    if (fx.speed>0){ if (!DIRECTOR && !follow.s && performance.now()-(fx.moveT||0)>1500){ if (!fx.idleT) fx.idleT=setTimeout(()=>{ fx.idleT=0; map.triggerRepaint(); },28); } else map.triggerRepaint(); }
+    if (fx.speed>0){ if (!follow.s && performance.now()-(fx.moveT||0)>1500){ if (!fx.idleT) fx.idleT=setTimeout(()=>{ fx.idleT=0; map.triggerRepaint(); },28); } else map.triggerRepaint(); }
   }
 };
 
