@@ -1,0 +1,63 @@
+.fs-player{width:17px;height:17px;padding:0;border:2px solid #132437;border-radius:50%;background:#dcff76;box-shadow:0 0 0 2px #ffffffc9,0 1px 9px #10223980;cursor:pointer}
+.fs-player:focus-visible,.fs-actions button:focus-visible{outline:2px solid #fff;outline-offset:3px}
+.fs-actions{display:flex;gap:6px;margin-top:12px}
+.fs-actions button{flex:1;min-height:37px;padding:6px 8px;font:600 12px system-ui,sans-serif;color:#142737;background:#b7d9ff;border:1px solid #83b6ee;border-radius:7px;cursor:pointer}
+.fs-actions button:hover{background:#d2e8ff}
+.fs-travel-status{margin:6px 0 0;font-size:12px;color:#ffd892}
+.fs-travel-status:empty{display:none}
+body.fs-embedded #legend{top:64px}
+#tools #freeSkiZoomIn,#tools #freeSkiZoomOut{font:bold 20px/1 system-ui,sans-serif}
+#fsReturn{display:none}
+html[data-ski-game] #map{position:absolute;inset:0}
+html[data-ski-game] #app aside{position:absolute;left:0;top:0;bottom:0;z-index:7}
+html[data-ski-game] #map .mapboxgl-canvas{touch-action:none}
+html[data-ski-game] #skiHud{position:absolute;inset:0;z-index:8;pointer-events:none}
+html[data-ski-game] :is(h3:has(+ .list #ex),.list:has(#ex)),
+html[data-ski-game]:not([data-ski-browsing]) :is(aside,#sideTog,#legend,#snowbar,#tools button:not(#freeSkiZoomIn,#freeSkiZoomOut),#info,#cambox,#follow,#helpbox,.mapboxgl-marker:not(.fs-player)){
+  display:none!important;
+}
+html[data-ski-game]:not([data-ski-ready]) #tools{display:none}
+html[data-ski-game][data-ski-exploring] #fsReturn{
+  display:flex;align-items:center;gap:8px;top:14px;right:14px;padding:8px 11px;cursor:pointer;font:600 13px system-ui;
+}
+html[data-ski-game][data-ski-browsing] #sideTog{left:272px}
+html[data-ski-game][data-ski-browsing] #app.collapsed #sideTog{left:0}
+html[data-ski-game] #legend{top:60px}
+html[data-ski-game] #loading{pointer-events:none}
+html[data-ski-game][data-ski-ready]:not([data-ski-browsing]) #loading{display:none!important}
+html[data-ski-game]:not([data-ski-exploring]) #tools{top:74px;bottom:auto}
+@media(max-width:760px){
+  html[data-ski-game][data-ski-browsing] #app:not(.mopen) #sideTog{left:0}
+}
+html[data-ski-game] #toast:not(.show){visibility:hidden}
+html[data-ski-game] .fs-player[hidden]{display:none}
+html[data-ski-game] #info{top:64px;width:min(300px,calc(100% - 28px))}
+@media(min-width:761px){
+  html[data-ski-game] #app:not(.collapsed){--sidebar-width:272px}
+  html[data-ski-game] #app :is(#info,#cambox){left:calc(var(--sidebar-width,0px) + 14px)}
+  html[data-ski-game] #app :is(#snowbar,#loading,#follow){left:calc(50% + var(--sidebar-width,0px)/2)}
+}
+html[data-ski-moving]:not([data-ski-exploring]) #tools{display:none}
+#fsTrails h3{margin:5px 0 7px}
+.trail-choice{
+  display:grid;grid-template-columns:18px minmax(0,1fr) auto;align-items:center;gap:5px;width:100%;
+  min-height:36px;padding:6px 7px;border:0;background:none;color:var(--text);font:inherit;text-align:left;cursor:pointer;
+}
+#fsTrailList{border:1px solid var(--line);border-radius:8px;background:var(--panel2);overflow:hidden}
+#fsTrailList .trail-choice+.trail-choice{border-top:1px solid var(--line)}
+.trail-choice small{font-size:10px;color:var(--muted)}
+.trail-choice:hover,.trail-choice:focus-visible{background:#24354a;outline:2px solid var(--accent);outline-offset:-2px}
+#results:not(:has(button)){padding:8px}
+#fsChooseTrail{display:none}
+@media(max-width:760px){
+  html[data-ski-browsing] #app:not(.mopen) #fsChooseTrail{
+    display:block;left:12px;top:14px;padding:8px 10px;font:600 13px system-ui;cursor:pointer;
+  }
+}
+html[data-ski-game] .fs-actions{display:grid;grid-template-columns:1fr 1fr}
+html[data-ski-game] .fs-actions button:first-child{background:#b8ffdd;border-color:#85dbbd}
+html[data-ski-game] .fs-actions button:disabled{opacity:.5;cursor:default}
+@keyframes show-trails{from{opacity:0;transform:translateY(5px)}}
+@media(prefers-reduced-motion:no-preference){
+  html[data-ski-browsing] #fsTrails{animation:show-trails 240ms ease both}
+}
