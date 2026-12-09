@@ -7,6 +7,258 @@
 <link href="https://api.mapbox.com/mapbox-gl-js/v3.9.0/mapbox-gl.css" rel="stylesheet">
 <script src="https://api.mapbox.com/mapbox-gl-js/v3.9.0/mapbox-gl.js"></script>
 <style>
+.fs-player{width:17px;height:17px;padding:0;border:2px solid #132437;border-radius:50%;background:#dcff76;box-shadow:0 0 0 2px #ffffffc9,0 1px 9px #10223980;cursor:pointer}
+.fs-player:focus-visible,.fs-actions button:focus-visible{outline:2px solid #fff;outline-offset:3px}
+.fs-actions{display:flex;gap:6px;margin-top:12px}
+.fs-actions button{flex:1;min-height:37px;padding:6px 8px;font:600 12px system-ui,sans-serif;color:#142737;background:#b7d9ff;border:1px solid #83b6ee;border-radius:7px;cursor:pointer}
+.fs-actions button:hover{background:#d2e8ff}
+.fs-travel-status{margin:6px 0 0;font-size:12px;color:#ffd892}
+.fs-travel-status:empty{display:none}
+body.fs-embedded #legend{top:64px}
+#tools #freeSkiZoomIn,#tools #freeSkiZoomOut{font:bold 20px/1 system-ui,sans-serif}
+#fsReturn{display:none}
+html[data-ski-game] #map{position:absolute;inset:0}
+html[data-ski-game] #app aside{position:absolute;left:0;top:0;bottom:0;z-index:7}
+html[data-ski-game] #map .mapboxgl-canvas{touch-action:none}
+html[data-ski-game] #skiHud{position:absolute;inset:0;z-index:8;pointer-events:none}
+html[data-ski-game] :is(h3:has(+ .list #ex),.list:has(#ex)),
+html[data-ski-game]:not([data-ski-browsing]) :is(aside,#sideTog,#legend,#snowbar,#tools button:not(#freeSkiZoomIn,#freeSkiZoomOut),#info,#cambox,#follow,#helpbox,.mapboxgl-marker:not(.fs-player)){
+  display:none!important;
+}
+html[data-ski-game]:not([data-ski-ready]) #tools{display:none}
+html[data-ski-game][data-ski-exploring] #fsReturn{
+  display:flex;align-items:center;gap:8px;top:14px;right:14px;padding:8px 11px;cursor:pointer;font:600 13px system-ui;
+}
+html[data-ski-game][data-ski-browsing] #sideTog{left:272px}
+html[data-ski-game][data-ski-browsing] #app.collapsed #sideTog{left:0}
+html[data-ski-game] #legend{top:60px}
+html[data-ski-game] #loading{pointer-events:none}
+html[data-ski-game][data-ski-ready]:not([data-ski-browsing]) #loading{display:none!important}
+html[data-ski-game]:not([data-ski-exploring]) #tools{top:74px;bottom:auto}
+@media(max-width:760px){
+  html[data-ski-game][data-ski-browsing] #app:not(.mopen) #sideTog{left:0}
+}
+html[data-ski-game] #toast:not(.show){visibility:hidden}
+html[data-ski-game] .fs-player[hidden]{display:none}
+html[data-ski-game] #info{top:64px;width:min(300px,calc(100% - 28px))}
+@media(min-width:761px){
+  html[data-ski-game] #app:not(.collapsed){--sidebar-width:272px}
+  html[data-ski-game] #app :is(#info,#cambox){left:calc(var(--sidebar-width,0px) + 14px)}
+  html[data-ski-game] #app :is(#snowbar,#loading,#follow){left:calc(50% + var(--sidebar-width,0px)/2)}
+}
+html[data-ski-moving]:not([data-ski-exploring]) #tools{display:none}
+#fsTrails h3{margin:5px 0 7px}
+.trail-choice{
+  display:grid;grid-template-columns:18px minmax(0,1fr) auto;align-items:center;gap:5px;width:100%;
+  min-height:36px;padding:6px 7px;border:0;background:none;color:var(--text);font:inherit;text-align:left;cursor:pointer;
+}
+#fsTrailList{border:1px solid var(--line);border-radius:8px;background:var(--panel2);overflow:hidden}
+#fsTrailList .trail-choice+.trail-choice{border-top:1px solid var(--line)}
+.trail-choice small{font-size:10px;color:var(--muted)}
+.trail-choice:hover,.trail-choice:focus-visible{background:#24354a;outline:2px solid var(--accent);outline-offset:-2px}
+#results:not(:has(button)){padding:8px}
+#fsChooseTrail{display:none}
+@media(max-width:760px){
+  html[data-ski-browsing] #app:not(.mopen) #fsChooseTrail{
+    display:block;left:12px;top:14px;padding:8px 10px;font:600 13px system-ui;cursor:pointer;
+  }
+}
+html[data-ski-game] .fs-actions{display:grid;grid-template-columns:1fr 1fr}
+html[data-ski-game] .fs-actions button:first-child{background:#b8ffdd;border-color:#85dbbd}
+html[data-ski-game] .fs-actions button:disabled{opacity:.5;cursor:default}
+@keyframes show-trails{from{opacity:0;transform:translateY(5px)}}
+@media(prefers-reduced-motion:no-preference){
+  html[data-ski-browsing] #fsTrails{animation:show-trails 240ms ease both}
+}
+html:not([data-ski-game]) #tools :is(#freeSkiZoomIn,#freeSkiZoomOut){display:none}
+.fsplay{display:flex;align-items:center;gap:10px;width:100%;margin:12px 0 2px;padding:10px 12px;border-radius:10px;border:1px solid rgba(231,250,88,.45);
+  background:linear-gradient(135deg,rgba(231,250,88,.16),rgba(61,139,255,.12));color:var(--text);font:inherit;text-align:left;cursor:pointer;text-decoration:none}
+.fsplay:hover{border-color:#e7fa58;background:linear-gradient(135deg,rgba(231,250,88,.26),rgba(61,139,255,.18))}
+.fsplay svg{width:22px;height:22px;flex:none;color:#e7fa58}
+.fsplay span{flex:1;font-weight:650;font-size:13px} .fsplay small{display:block;font-weight:400;color:var(--muted);font-size:11px}
+.fsplay b{color:#e7fa58;font-size:18px;font-weight:400}
+</style>
+<script>
+/* Free Ski (contributed in PR #1 by Ori Pleban): connects the playable skier in /free-ski/ to this map. Inert unless ?play=1. */
+const freeSkiGame=(()=>{
+  const base=new URL(/\/_director\//.test(location.pathname)?'../free-ski/':'free-ski/',location.href);
+  const play=new URLSearchParams(location.search).get('play')==='1';
+  if(play)document.documentElement.dataset.skiGame='';
+  let map,game,marker,browsing=false,fillTrailChoices;
+  const nextBrowse=new Set();
+  const lat0=39.175,lon0=-120.252,latMetres=111319.49;
+  const lonMetres=latMetres*Math.cos(lat0*Math.PI/180);
+  const coordinate=(x,z)=>[lon0+x/lonMetres,lat0-z/latMetres];
+  const previewLayers=['fs-winter-far','fs-winter-near'];
+  const allowEffects=()=>!play||browsing;
+  const panelWidth=()=>play&&innerWidth>760&&!document.getElementById('app').classList.contains('collapsed')?272:0;
+
+  function setExploring(on,skier){
+    document.documentElement.toggleAttribute('data-ski-exploring',on);
+    if(on)marker.setLngLat(coordinate(skier.x,skier.z)).addTo(map);
+    else marker.remove();
+  }
+
+  function showMarker(zoom){
+    const visible=zoom<18;
+    marker.getElement().hidden=!visible;
+    if(visible)marker.getElement().style.opacity=String(Math.min(1,(18-zoom)/1.4));
+  }
+
+  function setBrowsing(on){
+    browsing=on;
+    document.documentElement.toggleAttribute('data-ski-browsing',on);
+    if(on){
+      fillTrailChoices?.(game?.nearbyTrails()??[]);
+      map.dragPan.enable();
+      map.dragRotate.enable();
+      for(const resume of nextBrowse)resume();
+      nextBrowse.clear();
+    }else{
+      map.dragPan.disable();
+      map.dragRotate.disable();
+    }
+    map.triggerRepaint();
+  }
+
+  return {
+    play,base,get browsing(){return browsing;},allowEffects,panelWidth,
+    setLight(name){game?.setLight(name);},
+    setTrailChoices(draw){
+      if(!play)return;
+      fillTrailChoices=draw;
+      document.getElementById('fsTrails').hidden=false;
+    },
+    clearPreview(){game?.preview(null);},
+    whenBrowsing(){
+      if(allowEffects())return Promise.resolve();
+      return new Promise(resolve=>nextBrowse.add(resolve));
+    },
+    get terrain(){
+      return {
+        type:'raster-dem',
+        tiles:[new URL('assets/dem/',base).href+'{z}/{x}/{y}.png'],
+        tileSize:512,encoding:'terrarium',minzoom:10,maxzoom:14,
+        bounds:[...coordinate(-8000,8000),...coordinate(8000,-8000)],
+        attribution:'Terrain © Mapzen and USGS contributors'
+      };
+    },
+    stageSnow(map){
+      if(!play)return;
+      // Use the game’s winter imagery while the original snow layers bake.
+      for(const [index,[name,radius]] of [['far',28000],['near',4800]].entries()){
+        const id=previewLayers[index];
+        map.addSource(id,{
+          type:'image',url:new URL(`assets/winter-${name}.jpg`,base).href,
+          coordinates:[coordinate(-radius,-radius),coordinate(radius,-radius),coordinate(radius,radius),coordinate(-radius,radius)]
+        });
+        map.addLayer({id,type:'raster',source:id,slot:'bottom',paint:{'raster-fade-duration':0,'raster-emissive-strength':1}});
+      }
+    },
+    previewSnow(show){
+      for(const id of previewLayers){
+        if(map?.getLayer(id))map.setLayoutProperty(id,'visibility',show?'visible':'none');
+      }
+    },
+    finishSnow(){
+      for(const id of previewLayers){
+        if(!map?.getLayer(id))continue;
+        map.removeLayer(id);
+        map.removeSource(id);
+      }
+    },
+    async ready(instance){
+      map=instance;
+      document.getElementById('freeSkiZoomIn').onclick=()=>play?game?.zoomBy(-.2):map.zoomIn({duration:260});
+      document.getElementById('freeSkiZoomOut').onclick=()=>play?game?.zoomBy(.2):map.zoomOut({duration:260});
+      if(!play)return;
+      const sceneryControls=document.querySelectorAll('[data-fx="forest"], [data-fx="rocks"]');
+      for(const control of sceneryControls){
+        control.closest('label').querySelector('small').textContent='Shared with the ski view';
+        control.addEventListener('change',()=>game?.showScenery(control.dataset.fx,control.checked));
+      }
+      const mapOverlays={
+        'run-areas':['fill-opacity'],'run-glow':['line-opacity'],'run-case':['line-opacity'],
+        'run-line':['line-opacity'],'run-stripe':['line-opacity'],'run-arrows':['icon-opacity'],
+        'run-hit':[],'run-names':['text-opacity'],'lift-shadow':['line-opacity'],
+        'lift-line':['line-opacity'],'lift-ends':['circle-opacity','circle-stroke-opacity'],
+        'lift-hit':[],'lift-names':['text-opacity']
+      };
+      for(const [layer,properties] of Object.entries(mapOverlays)){
+        const {minzoom=0}=map.getLayer(layer);
+        map.setLayerZoomRange(layer,minzoom,19.5);
+        for(const property of properties){
+          const opacity=map.getPaintProperty(layer,property)??1;
+          map.setPaintProperty(layer,property,['interpolate',['linear'],['zoom'],17.5,opacity,19.5,0]);
+        }
+      }
+      const element=document.createElement('button');
+      element.className='fs-player';element.type='button';element.hidden=true;
+      element.title='Return to your skier';
+      element.setAttribute('aria-label','Return to your skier');
+      element.onclick=()=>game?.returnToSkier();
+      marker=new mapboxgl.Marker({element,anchor:'center'});
+      document.getElementById('fsReturn').onclick=()=>game?.returnToSkier();
+      document.getElementById('fsChooseTrail').onclick=()=>{
+        const app=document.getElementById('app');
+        const mobile=innerWidth<=760;
+        if(mobile?!app.classList.contains('mopen'):app.classList.contains('collapsed'))toggleSide();
+        if(!mobile)document.getElementById('q').focus();
+      };
+      const {mountGame}=await import(new URL('game.js',base).href);
+      await mountGame({
+        map,setExploring,setBrowsing,showMarker,town:data.town,
+        nearbyView(skier,bearing){
+          const left=panelWidth();
+          document.querySelectorAll('#areas button.on').forEach(button=>button.classList.remove('on'));
+          const scale=Math.min(1,(innerWidth-left)/850,innerHeight/620);
+          const lead=90;
+          return {
+            center:coordinate(skier.x+Math.sin(skier.yaw)*lead,skier.z+Math.cos(skier.yaw)*lead),
+            zoom:14.95+Math.log2(scale),pitch:55,bearing,padding:{top:0,bottom:0,right:0,left}
+          };
+        },
+        leave(){ window.leaveFreeSki(); },
+        stopBrowsing(){
+          stopOrbit();
+          window.stopMapSkierFollow?.();
+          map.stop();
+          clearSel();
+        },
+        connect(controls){
+          game=controls;
+          for(const control of sceneryControls)game.showScenery(control.dataset.fx,control.checked);
+          document.documentElement.dataset.skiReady='';
+        }
+      });
+    },
+    selection(source,feature){
+      if(!play||feature.geometry.type!=='LineString')return;
+      if(matchMedia('(max-width:760px)').matches&&document.getElementById('app').classList.contains('mopen'))toggleSide();
+      const info=document.getElementById('infoBody'),items=document.createElement('div');
+      items.className='fs-actions';
+      const points=feature.geometry.coordinates;
+      const payload={kind:source==='lifts'?'lift':'run',name:feature.properties.name||'',ends:[points[0],points.at(-1)]};
+      const destinations=source==='lifts'?[['base','Visit lift base'],['summit','Drop at summit']]:[['run','Ski this trail'],['guide','Guide from here']];
+      const travelStatus=document.createElement('p');
+      const available=payload.kind==='run'?game?.preview(payload):true;
+      for(const [destination,label] of destinations){
+        const button=document.createElement('button');button.type='button';button.textContent=label;
+        button.disabled=!available;
+        button.onclick=()=>{
+          if(!game?.travel(destination,payload))travelStatus.textContent='This trail or lift is unavailable in Free Ski.';
+        };
+        items.append(button);
+      }
+      if(!available)travelStatus.textContent='Select a playable trail to start skiing.';
+      travelStatus.setAttribute('role','status');travelStatus.className='fs-travel-status';
+      info.append(items,travelStatus);
+      if(available)items.querySelector('button')?.focus({preventScroll:true});
+    }
+  };
+})();
+</script>
+<style>
   :root{
     --panel:#12151c; --panel2:#1a1f29; --line:#2a303c; --text:#e8ecf2; --muted:#8a93a3;
     --accent:#3d8bff; --gold:#f2c14e;
@@ -240,7 +492,15 @@
   #fspd{color:#ffd166;font-variant-numeric:tabular-nums;min-width:52px;text-align:right}
   #follow.fp{background:rgba(10,12,16,.55)}
   #follow.fp #fpov{background:#ffd166;color:#14171c}
-  #fpov,#fstop{background:rgba(255,255,255,.1);color:#fff;border:0;border-radius:6px;padding:5px 10px;cursor:pointer;font:inherit;font-size:12px;margin-left:-6px}
+  #fctl{display:none}
+  #immX{display:none;position:fixed;top:20px;right:16px;z-index:40;width:36px;height:36px;place-items:center;border-radius:50%;border:1px solid rgba(255,255,255,.14);background:rgba(18,21,28,.86);backdrop-filter:blur(8px);color:#fff;font:600 17px/1 system-ui,sans-serif;cursor:pointer;box-shadow:0 4px 14px rgba(0,0,0,.25)}
+  #immX:hover{background:rgba(40,46,58,.95)}
+  html[data-ski-game] #immX, html.pov #immX{display:grid}
+  @media (max-width:1000px){ html.pov #immX{top:64px} } /* narrow: the centred follow bar reaches the corner */
+  @media (max-width:650px){ #immX{right:10px;width:32px;height:32px} html[data-ski-game] #immX{top:12px} }
+  #follow.fp #fctl{display:inline-block;background:#e7fa58;color:#14171c;font-weight:600}
+  #fctl:disabled{opacity:.45;cursor:default}
+  #fpov,#fstop,#fctl{background:rgba(255,255,255,.1);color:#fff;border:0;border-radius:6px;padding:5px 10px;cursor:pointer;font:inherit;font-size:12px;margin-left:-6px}
   #toast{position:absolute;left:50%;top:18px;transform:translate(-50%,-140%);z-index:20;background:linear-gradient(135deg,#ffd166,#ff9f43);color:#1b1d22;padding:11px 18px;border-radius:12px;font-weight:700;font-size:14px;box-shadow:0 8px 28px rgba(0,0,0,.45);transition:transform .45s cubic-bezier(.2,1.4,.4,1);pointer-events:none;text-align:center;max-width:80%}
   #toast small{display:block;font-weight:500;font-size:11.5px;opacity:.8;margin-top:2px}
   #toast.show{transform:translate(-50%,0)}
@@ -321,6 +581,7 @@
       <div class="sub">Olympic Valley &amp; Alpine Meadows · 3D</div>
       <div class="searchwrap"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg><input class="search" id="q" placeholder="Find a run or lift…" autocomplete="off"><div id="results"></div></div>
     </header>
+    <section id="fsTrails" hidden aria-label="Suggested ski trails"><h3>Choose a trail</h3><div id="fsTrailList"></div></section>
 
     <h3 class="first">Time of day</h3>
     <div class="seg c4" id="timebar">
@@ -337,6 +598,7 @@
     </nav>
 
     <div class="pane on" data-pane="explore">
+      <a class="fsplay" id="fsPlay" href="?play=1"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="14.5" cy="4" r="1.8"/><path d="m8 9 4-1.5 3 3.5-2.5 3 3 3.5"/><path d="M12 7.5 9.5 13l-3 1"/><path d="M3 20.5 21 16"/></svg><span>Free Ski<small>Ski the mountain yourself · beta</small></span><b>›</b></a>
       <h3>Fly to</h3>
       <div class="seg c3" id="areas">
         <button data-a="overview">Overview</button>
@@ -434,7 +696,7 @@
     <div class="fl" id="info"><span class="x" id="infoX">×</span><div id="infoBody"></div></div>
     <div id="toast"></div>
     <div id="ftag">▼</div>
-    <div class="fl" id="follow"><span id="fwho"></span><span id="fwhat"></span><b id="fspd"></b><button id="fpov" title="First-person view (Space)">POV</button><button id="fstop" title="Stop following (Esc)">Stop</button></div>
+    <div class="fl" id="follow"><span id="fwho"></span><span id="fwhat"></span><b id="fspd"></b><button id="fpov" title="First-person view (Space)">POV</button><button id="fctl" title="Ski as this skier yourself (Free Ski)">Take control</button><button id="fstop" title="Stop following (Esc)">Stop</button></div>
     <div class="fl" id="helpbox" role="dialog" aria-label="Controls and shortcuts">
       <b>Getting around</b>
       <div><span>Pan</span><em>drag</em></div>
@@ -459,7 +721,11 @@
       </div>
       <div class="snowfoot"><small id="depthd"></small><small id="livesrc"></small></div>
     </div>
+    <button class="fl" id="fsChooseTrail" type="button">Choose trail</button>
+    <button class="fl" id="fsReturn" type="button">Return to skier <kbd>M</kbd></button>
     <div class="fl" id="tools">
+      <button id="freeSkiZoomIn" title="Zoom in" aria-label="Zoom in">+</button>
+      <button id="freeSkiZoomOut" title="Zoom out" aria-label="Zoom out">−</button>
       <button id="orbit" title="Orbit the view" aria-label="Orbit"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M21 12a9 9 0 1 1-3-6.7"/><path d="M21 3v6h-6"/></svg></button>
       <button id="north" title="Reset to north" aria-label="Reset north"><svg viewBox="0 0 24 24" id="compass"><path d="M12 2 6 20l6-4 6 4z" fill="#ff4d4d"/></svg></button>
       <button id="dim" title="Switch between 2D and 3D">2D</button>
@@ -467,6 +733,8 @@
     </div>
   </div>
 </div>
+
+<button id="immX" aria-label="Exit" title="Exit (Esc)">✕</button><div id="skiHud"></div>
 
 <div id="about" role="dialog" aria-modal="true" aria-labelledby="aboutTitle"><div class="aboutcard">
   <button class="x" id="aboutX" aria-label="Close">×</button>
@@ -699,7 +967,7 @@ function introFrame(now){
   Intro.prog+=(target-Intro.prog)*Math.min(1,dt*3); const bar=document.getElementById('introBar'); if (bar) bar.style.width=(Intro.prog*100).toFixed(1)+'%';
   if (Intro.phase==='wait' && ((F.style&&F.data&&F.near&&Intro.tilesOK>1&&(F.far||el_t>9000)) || el_t>16000)) introGo('ready');
   if (Intro.phase==='lift' && ((map.areTilesLoaded()&&now-Intro.lt>400) || now-Intro.lt>1600)){
-    Intro.phase='reveal'; Intro.rv=now; fly('palisades',5200);
+    Intro.phase='reveal'; Intro.rv=now; if (BACK_VIEW) map.flyTo({...BACK_VIEW, duration:5200, essential:true}); else fly('palisades',5200);
     // a fresh bank of cloud just ahead, spread wide so it streams past the edges as we dive
     Intro.puffs.forEach((p,k)=>{ if (k>=34){ p.dead=true; return; } Intro.spawn(p,false); p.z=0.4+Math.random()*2.0; p.r*=0.8; const a=Math.random()*6.28, d=0.55+Math.random()*1.0; p.x=Math.cos(a)*d*1.35; p.y=Math.sin(a)*d*0.85; });
     el.querySelector('.cap').style.opacity=0; el.style.pointerEvents='none'; el.classList.add('go');
@@ -722,13 +990,20 @@ function introFrame(now){
   g.globalAlpha=1; requestAnimationFrame(introFrame);
 }
 
+const BACK_VIEW=(()=>{ const q=new URLSearchParams(location.search), v=(q.get('view')||'').split(',').map(Number);
+  if (q.has('view')){ q.delete('view'); history.replaceState(null,'',location.pathname+(q.size?'?'+q:'')+location.hash); }
+  return v.length===3 && v.every(Number.isFinite) ? {center:[v[0],v[1]], zoom:15.9, pitch:68, bearing:v[2]} : null; })();
+window.leaveFreeSki=()=>{ const c=map.getCenter(); location.href=location.pathname+'?view='+[c.lng.toFixed(5),c.lat.toFixed(5),map.getBearing().toFixed(1)].join(','); };
 function start(){
   mapboxgl.accessToken = token;
   if (!DIRECTOR){ const d=Object.getOwnPropertyDescriptor(window,'devicePixelRatio')||Object.getOwnPropertyDescriptor(Window.prototype,'devicePixelRatio'); // hi-DPI: draw at 1.5x, near-indistinguishable on satellite + terrain and ~45% fewer pixels than 2x
     if (d && d.get) try { Object.defineProperty(window,'devicePixelRatio',{configurable:true,get:()=>Math.min(1.5,d.get.call(window)||1)}); } catch(e){} }
   map = new mapboxgl.Map({
     container:'map', style:'mapbox://styles/mapbox/standard-satellite',
-    ...AREAS.palisades, // load the tiles the intro will land on while the clouds hide it
+    ...(BACK_VIEW||AREAS.palisades), // load the tiles the intro will land on while the clouds hide it
+    ...(freeSkiGame.play?{projection:'mercator',renderWorldCopies:false,maxZoom:24,
+      scrollZoom:false,dragPan:false,dragRotate:false,keyboard:false,boxZoom:false,
+      doubleClickZoom:false,touchZoomRotate:false,touchPitch:false,maxTileCacheSize:144}:{}),
     maxPitch:85, antialias:true, hash:false, preserveDrawingBuffer:DIRECTOR, // director mode reads frames back for stills/recording
     config:{basemap:{lightPreset:'day',showRoadLabels:false,showPointOfInterestLabels:false,showTransitLabels:false,showPlaceLabels:false}}
   });
@@ -738,7 +1013,7 @@ function start(){
     else console.error('[map]', msg);
   });
   map.on('style.load', onStyle);
-  introSetup();
+  if (freeSkiGame.play){ Intro.done(); const b=document.getElementById('fsPlay'); if (b){ b.href=location.pathname; b.onclick=e=>{ e.preventDefault(); leaveFreeSki(); }; b.querySelector('span').innerHTML='Leave Free Ski<small>Back to the full 3D map</small>'; } } else { document.getElementById('fsPlay')?.remove(); introSetup(); }
 }
 
 function onStyle(){
@@ -746,16 +1021,19 @@ function onStyle(){
   // without it, so the 3D surface comes straight from terrain-rgb: the same tiles our own DEM is sampled from,
   // which also keeps lifts, trees, rocks and skiers seated exactly on the rendered ground.
   const DEM_SRC=()=>({type:'raster-dem',tiles:[`https://api.mapbox.com/v4/mapbox.terrain-rgb/{z}/{x}/{y}.pngraw?access_token=${token}`],tileSize:256,maxzoom:15,encoding:'mapbox'});
-  map.addSource('dem',DEM_SRC());
-  map.setTerrain({source:'dem',exaggeration:1.3});
+  map.addSource('dem',freeSkiGame.play?freeSkiGame.terrain:DEM_SRC()); // Free Ski: true-scale terrain from the same grid as its physics
+  const exaggeration=freeSkiGame.play?1:1.3;
+  map.setTerrain({source:'dem',exaggeration});
+  document.getElementById('ex').value=exaggeration; document.getElementById('exv').textContent=exaggeration.toFixed(1)+'×';
   map.addSource('hs',DEM_SRC());
   map.addLayer({id:'relief',type:'hillshade',source:'hs',slot:'bottom',layout:{visibility:'none'},
     paint:{'hillshade-exaggeration':0.85,'hillshade-shadow-color':'#33405a','hillshade-highlight-color':'#ffffff','hillshade-accent-color':'#5a6b8a','hillshade-illumination-direction':315}});
   map.addLayer({id:'reliefbg',type:'background',slot:'bottom',layout:{visibility:'none'},paint:{'background-color':'#c9cdd2','background-emissive-strength':0.6}},'relief');
 
-  map.setFog(WINTER_FOG.day);
+  applyFog();
+  freeSkiGame.stageSnow(map);
 
-  loadOSM().then(osm => { data = osmToGeo(osm); addData(); Intro.flag('data'); document.getElementById('loading').style.display='none'; })
+  loadOSM().then(osm => { data = osmToGeo(osm); addData(); freeSkiGame.ready(map).catch(err=>{ console.error(err); const l=document.getElementById('loading'); l.textContent=err.message; l.style.display='block'; }); Intro.flag('data'); document.getElementById('loading').style.display='none'; })
     .catch(err => { document.getElementById('loading').textContent = 'Runs unavailable: '+err.message; });
 
   Intro.flag('style'); // the cloud intro (introFrame) decides when to fly in
@@ -939,8 +1217,8 @@ function addTown(){
 }
 function townLight(t){ // warm glow spilling from the village after dark
   if (!map.getLayer('bldg')) return;
-  map.setPaintProperty('bldg','fill-extrusion-flood-light-intensity', t==='night'?0.75:t==='dusk'||t==='dawn'?0.35:0);
-  map.setPaintProperty('bldg-roof','fill-extrusion-emissive-strength', t==='night'?0.05:t==='day'?0.45:0.2);
+  for (const id of ['bldg','boarding-walls']) if (map.getLayer(id)) map.setPaintProperty(id,'fill-extrusion-flood-light-intensity', t==='night'?0.75:t==='dusk'||t==='dawn'?0.35:0);
+  for (const id of ['bldg-roof','boarding-roofs']) if (map.getLayer(id)) map.setPaintProperty(id,'fill-extrusion-emissive-strength', freeSkiGame.play?(t==='night'?0.04:0.08):t==='night'?0.05:t==='day'?0.45:0.2);
 }
 
 // ---------- live webcams (Ozolio embeds from palisadestahoe.com/mountain-information/webcams) ----------
@@ -1051,17 +1329,18 @@ function setHover(src,id){
 function wireInteractions(){
   for (const [layer,src] of [['run-hit','runs'],['lift-hit','lifts']]){
     map.on('mousemove',layer,e=>{
+      if (freeSkiGame.play&&!freeSkiGame.browsing) return;
       const f=e.features[0]; map.getCanvas().style.cursor='pointer'; setHover(src,f.id);
       const p=f.properties;
       const html = src==='runs' ? `${symHTML(p.cls)} <b>${p.name||'Unnamed run'}</b>` : `<b style="color:#ff8a9b">▲</b> <b>${p.name}</b>`;
       popup.setLngLat(e.lngLat).setHTML(`<div style="display:flex;gap:6px;align-items:center">${html}</div>`).addTo(map);
     });
     map.on('mouseleave',layer,()=>{map.getCanvas().style.cursor='';setHover(); popup.remove();});
-    map.on('click',layer,e=>{ e.originalEvent.cancelBubble=true; select(src, e.features[0].id); });
+    map.on('click',layer,e=>{ if (freeSkiGame.play&&!freeSkiGame.browsing) return; e.originalEvent.cancelBubble=true; select(src, e.features[0].id); });
   }
-  map.on('click',e=>{ if (!map.queryRenderedFeatures(e.point,{layers:['run-hit','lift-hit']}).length) clearSel(); });
+  map.on('click',e=>{ if (freeSkiGame.play&&!freeSkiGame.browsing) return; if (!map.queryRenderedFeatures(e.point,{layers:['run-hit','lift-hit']}).length) clearSel(); });
 }
-function clearSel(){ if (selected) map.setFeatureState(selected,{sel:false}); selected=null; document.getElementById('info').style.display='none'; }
+function clearSel(){ freeSkiGame.clearPreview(); if (selected) map.setFeatureState(selected,{sel:false}); selected=null; document.getElementById('info').style.display='none'; }
 document.getElementById('infoX').onclick=clearSel;
 document.getElementById('camX').onclick=closeCam;
 document.getElementById('camPov').onclick=camPOV;
@@ -1104,9 +1383,10 @@ function select(src,id,flyTo){
     </svg>
     <div class="k" style="display:flex;justify-content:space-between"><span>${ok.length?ft(hi)+'′ top':''}</span><span>${ok.length?ft(lo)+'′ bottom':''}</span></div>`;
   document.getElementById('info').style.display='block';
+  freeSkiGame.selection(src,f);
   if (flyTo){
     const b=new mapboxgl.LngLatBounds(); c.forEach(x=>b.extend(x));
-    map.fitBounds(b,{padding:{top:120,bottom:120,left:360,right:120},pitch:68,bearing:map.getBearing(),duration:2200,maxZoom:15.6});
+    map.fitBounds(b,{padding:{top:120,bottom:120,left:freeSkiGame.play?(innerWidth<760?42:120+freeSkiGame.panelWidth()):360,right:freeSkiGame.play&&innerWidth<760?42:120},pitch:68,bearing:map.getBearing(),duration:2200,maxZoom:15.6});
   }
 }
 
@@ -1117,6 +1397,12 @@ function buildSearch(){
   for (const f of data.lifts.features){ items.push({src:'lifts',id:f.id,name:f.properties.name,ic:'<span style="color:#ff5a5f">▲</span>'}); }
   for (const f of data.runs.features){ const n=f.properties.name; if(!n||seen.has(n)) continue; seen.add(n); items.push({src:'runs',id:f.id,name:n,ic:symHTML(f.properties.cls)}); }
   const q=document.getElementById('q'), out=document.getElementById('results');
+  freeSkiGame.setTrailChoices(names=>{ // Free Ski: nearby trails offered while browsing
+    const list=document.getElementById('fsTrailList'); list.replaceChildren();
+    for (const name of names){ const f=data.runs.features.find(x=>x.properties.name===name && x.geometry.type==='LineString'); if (!f) continue;
+      const b=document.createElement('button'); b.type='button'; b.className='trail-choice'; b.insertAdjacentHTML('beforeend',symHTML(f.properties.cls));
+      const n=document.createElement('span'), k=document.createElement('small'); n.textContent=name; k.textContent=DIFF[f.properties.cls]?.label||'';
+      b.append(n,k); b.onclick=()=>select('runs',f.id,true); list.append(b); } });
   q.oninput=()=>{
     const s=q.value.trim().toLowerCase(); if(!s){out.innerHTML='';return;}
     out.innerHTML=''; items.filter(i=>i.name.toLowerCase().includes(s)).slice(0,30).forEach(i=>{
@@ -1159,7 +1445,7 @@ document.querySelectorAll('[data-l]').forEach(inp=>inp.onchange=()=>{
   if (l==='lifts') vis(['lift-shadow','lift-line','lift-ends','lift-hit','lift-names'],on);
   if (l==='peaks') togglePeaks(on);
   if (l==='cams'){ vis(['cam-cone','cam-cone-edge'],on); camMarkers.forEach(m=>m.getElement().style.display=on?'flex':'none'); if(!on) closeCam(); }
-  if (l==='town'){ vis(['lot-bank','lot','road-bank','road','road-mark','road-label','bldg','bldg-roof'],on); if (fx.ready) applyVis(); }
+  if (l==='town'){ vis(['lot-bank','lot','road-bank','road','road-mark','road-label','bldg','bldg-roof',...['boarding-walls','boarding-roofs','boarding-footprints'].filter(id=>map.getLayer(id))],on); if (fx.ready) applyVis(); }
   if (l==='snow') setSnow(on);
 });
 // 0 up to a typical year, 1 at the top of the slider (same curve as the compositor's smoothstep(75,150));
@@ -1168,7 +1454,8 @@ const deepOf=D=>{ const t=Math.min(1,Math.max(0,(D-75)/75)); return t*t*(3-2*t);
 function setSnow(on){
   if (!map.setSnow) return;
   const E=deepOf(window.snowDepthNow??72);  // heavier, bigger flakes as the slider heads for an epic year
-  map.setSnow(on?{density:0.55+0.4*E,intensity:0.7+0.3*E,color:'#ffffff',opacity:0.9,vignette:0.25+0.25*E,'flake-size':0.7+0.5*E,'center-thinning':0.2-0.15*E}:null);
+  const ski=freeSkiGame.play; // Free Ski: lighter flakes so they don't fill the chase camera
+  map.setSnow(on?{density:ski?.18+.37*E:.55+.4*E,intensity:ski?.34+.31*E:.70+.30*E,color:'#ffffff',opacity:ski?.56:.90,vignette:ski?.07:.25+.25*E,'flake-size':ski?.52+.34*E:.70+.50*E,'center-thinning':ski?.55:.20-.15*E}:null);
 }
 document.getElementById('ex').oninput=e=>{const v=+e.target.value; map.setTerrain({source:'dem',exaggeration:v}); document.getElementById('exv').textContent=v.toFixed(1)+'×';};
 
@@ -1202,13 +1489,14 @@ const WINTER_FOG={
 // Mapbox measures fog from the map centre in multiples of the camera→centre distance. In POV that centre is only
 // only ~250 m ahead of the eye in POV, so widen the range there to keep the far slopes clear.
 let FOG_T='day', FOG_FP=false;
-function applyFog(fp=FOG_FP){ FOG_FP=fp; const f=WINTER_FOG[FOG_T]; map.setFog(fp?{...f,range:[12,20]}:f); }
+function applyFog(fp=FOG_FP){ FOG_FP=fp; const f=WINTER_FOG[FOG_T]; const ski=freeSkiGame.play&&!freeSkiGame.browsing; map.setFog(ski?{...f,range:[1.4,19],'horizon-blend':.16}:fp?{...f,range:[12,20]}:f); }
 window.applyFog=applyFog;
 document.querySelectorAll('#timebar button').forEach(b=>b.onclick=()=>{
   document.querySelectorAll('#timebar button').forEach(x=>x.classList.toggle('on',x===b));
   map.setConfigProperty('basemap','lightPreset',LIGHT[b.dataset.t]);
   FOG_T=b.dataset.t; applyFog();
   townLight(b.dataset.t);
+  freeSkiGame.setLight(b.dataset.t);
 });
 
 let orbiting=false, raf;
@@ -1273,7 +1561,7 @@ if (!token) {
 // ================= three.js effects layer =================
 // Real-elevation 3D lift towers, sagging cables, moving chairs/cabins, skiers and drifting clouds,
 // rendered inside Mapbox's own GL context so terrain correctly occludes them.
-import * as THREE from 'https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js';
+import * as THREE from '../free-ski/vendor/three.module.min.js'; // three.js r160, shared with Free Ski (byte-identical to the jsDelivr build)
 
 const DEMZ = 14, ORIGIN = [-120.255, 39.175];
 const SURFACE_LIFTS = ['magic_carpet','platter','t-bar','j-bar','rope_tow','drag_lift','zip_line'];
@@ -1326,7 +1614,7 @@ const MID_M=2300; // depths are quoted at mid-mountain (~7,550 ft)
 const smooth=(a,b,x)=>{ const t=Math.min(1,Math.max(0,(x-a)/(b-a))); return t*t*(3-2*t); };
 const elevFactor=z=>Math.min(1.4,Math.max(0.6,1+(z-MID_M)/900*0.45));
 const depthFactor=(z,north,slope)=> elevFactor(z)*(1+0.12*north)*(1-0.75*smooth(48,68,slope));
-const yieldUI=()=>new Promise(r=>setTimeout(r,0));
+const yieldUI=async()=>{ await freeSkiGame.whenBrowsing(); await new Promise(r=>setTimeout(r,0)); }; // Free Ski: the bake waits while you ski
 const status=t=>{ const el=document.getElementById('loading'); el.style.display=t?'block':'none'; if (t) el.textContent=t;
   const im=document.getElementById('introMsg'); if (im && Intro.phase==='wait' && t) im.textContent=t.replace(/\s*\d+%$/,'').replace('(resort)','').replace(/\s+…/,'…'); };
 const FAR_BBOX=[38.99,-120.62,39.42,-119.93];
@@ -1519,12 +1807,12 @@ async function bakeBlock(R,bx,by,nx,ny){
     }
   }
   // sample conifer positions for the 3D forest (~11 m grid, jittered)
-  if (R.forest) for (let y=3;y<H;y+=6) for (let x=3;x<W;x+=6){
+  if (R.forest&&!freeSkiGame.play) for (let y=3;y<H;y+=6) for (let x=3;x<W;x+=6){
     const jx=Math.min(W-1,x+((Math.random()*6)|0)-3), jy=Math.min(H-1,y+((Math.random()*6)|0)-3), a=p[(jy*W+jx)*4+3];
     if (a>=218 && Math.random()<0.85) snow.trees.push(bx+jx/512, by+jy/512, (a-200)/55);
   }
   // sample cliff-steep ground for rock outcrops (~9 m grid); steeper → more likely, like the Palisades & the Fingers
-  if (R.forest) for (let y=2;y<H;y+=5) for (let x=2;x<W;x+=5){
+  if (R.forest&&!freeSkiGame.play) for (let y=2;y<H;y+=5) for (let x=2;x<W;x+=5){
     const jx=Math.min(W-1,x+((Math.random()*5)|0)-2), jy=Math.min(H-1,y+((Math.random()*5)|0)-2);
     mosLookup(R.mos,(bx+jx/512)/toDem,(by+jy/512)/toDem,Q); const sl=Q[2];
     if (sl<33 || p[(jy*W+jx)*4+3]===199) continue;
@@ -1566,12 +1854,12 @@ async function buildRegion(R, beforeId){
 async function buildSnow(){
   const near=REGIONS[0], far=REGIONS[1];
   await buildRegion(near);
-  buildForest(); // trees were sampled while the resort was baked
-  buildRocks(); buildMoguls(); Intro.flag('near');
+  buildOverviewLandcover(); // trees were sampled while the resort was baked (Free Ski brings its own)
+  buildMoguls(); prepareOverviewFade(); Intro.flag('near');
   status('Loading the Tahoe basin…');
   await loadDEM(far.demz, far.bbox);
   await buildRegion(far, snow.blocks[0].sid); // slide the basin layers beneath the resort layers
-  status(''); Intro.flag('far');
+  status(''); Intro.flag('far'); freeSkiGame.finishSnow();
   setTimeout(()=>ensureLit('dusk',true).then(()=>ensureLit('dawn',true)),5000); // low-sun lighting, ready before it's asked for
 }
 
@@ -1643,7 +1931,7 @@ function setDepth(D){
 const SNOW_GLOW={day:0.75, dawn:0.35, dusk:0.3, night:0};
 function applySnowLight(){ for (const b of snow.blocks) map.getLayer(b.sid)&&map.setPaintProperty(b.sid,'raster-emissive-strength',SNOW_GLOW[fx.light]); }
 const snowVisible=()=>snow.on && snow.view==='photo';
-function applySnow(){ hero.maskDirty=true; for (const b of snow.blocks) map.getLayer(b.sid)&&map.setLayoutProperty(b.sid,'visibility',snowVisible()?'visible':'none'); if (forest.mesh) applyVis(); }
+function applySnow(){ freeSkiGame.previewSnow(snowVisible()&&snow.depth>0); hero.maskDirty=true; for (const b of snow.blocks) map.getLayer(b.sid)&&map.setLayoutProperty(b.sid,'visibility',snowVisible()?'visible':'none'); if (forest.mesh) applyVis(); }
 
 // ---------- 3D snowy conifer forest ----------
 // One shared low-poly fir (three tiers); vertex colours blend needle green → snow on upward-facing
@@ -2621,7 +2909,7 @@ function look4Frame(dt){
   cloudShadeTick(dt);
   if (post.on){ // distance blur: only when low over the snow and looking out
     const ll=toLL(c.x,c.y), agl=c.z-ground(ll.lng,ll.lat);
-    post.dk=(pitch>60?1:0)*(follow.fp?0.8:0.65*(1-smooth(120,650,agl)));
+    post.dk=(pitch>60?1:0)*(follow.fp?0:0.65*(1-smooth(120,650,agl)));
     if (post.dk>0){ const b=map.getBearing()*Math.PI/180, far=toLL(c.x+Math.sin(b)*25000,c.y+Math.cos(b)*25000), pt=map.project([far.lng,far.lat]); post.hy=1-pt.y/map.getCanvas().clientHeight; }
   }
 }
@@ -3041,7 +3329,7 @@ function buildSkiers(){
   const col=new THREE.Color(), zero=new THREE.Matrix4().makeScale(0,0,0);
   skiers.forEach((s,i)=>{ rider.body.setColorAt(i,col.setHex(s.col)); rider.head.setColorAt(i,col.setHex(s.hel));
     col.setHex(GEAR[(Math.random()*GEAR.length)|0]); rider.skiPl.setColorAt(i,col); rider.brdPl.setColorAt(i,col);
-    col.setHex(PANTS_C[(Math.random()*PANTS_C.length)|0]); rider.ski.setColorAt(i,col); rider.board.setColorAt(i,col); // legs/poles: pants colour
+    col.setHex(s.pnt=PANTS_C[(Math.random()*PANTS_C.length)|0]); rider.ski.setColorAt(i,col); rider.board.setColorAt(i,col); // legs/poles: pants colour
     (s.board?rider.ski:rider.board).setMatrixAt(i,zero); (s.board?rider.skiPl:rider.brdPl).setMatrixAt(i,zero); });
   skierMesh=rider.body; buildSpray();
 }
@@ -3112,6 +3400,8 @@ function animate(dt){
       if (nc && yaw!=null && h!=null){ const cx=Math.cos(yaw), cy=Math.sin(yaw), a=0.8*r, b=0.6*r, hq=(dx,dy)=>{ const q=toLL(x+dx,y+dy); return terrainAt(q.lng,q.lat); };
         const hf=hq(cx*a,cy*a), hb=hq(-cx*a,-cy*a), hl=hq(-cy*b,cx*b), hr=hq(cy*b,-cx*b);
         if (hf!=null && hb!=null && hl!=null && hr!=null){ s.tP=-Math.atan((hf-hb)/(2*a)); s.tR=Math.atan((hl-hr)/(2*b)); s.tF=1; } } };
+    crowdHiBegin(ks);
+    heroSk.seen=false;
     skiers.forEach((s,i)=>{
       if (s.queue){ // lift line: everyone steps up one spot, pause, repeat (front skier boards and vanishes)
         const q=s.queue, f=(t*q.rate+q.ph)%1, e=f<0.65?0:(f-0.65)/0.35, step1=e*e*(3-2*e);
@@ -3123,6 +3413,7 @@ function animate(dt){
         E.set(0,0,P[3]+Math.PI+s.jit+(s.board?0.9:0),'ZYX'); Q.setFromEuler(E); // facing the lift (boarders stand sideways)
         const sc=ks*s.sz*SKIER_SIZE; SC.set(sc,sc,sc); M4.compose(V,Q,SC);
         rider.body.setMatrixAt(i,M4); rider.head.setMatrixAt(i,M4); (s.board?rider.board:rider.ski).setMatrixAt(i,M4); (s.board?rider.brdPl:rider.skiPl).setMatrixAt(i,M4);
+        crowdHi(s,i);
         return;
       }
       if (s.st && s.st!=='run'){
@@ -3141,6 +3432,8 @@ function animate(dt){
         }
         if (i===dzCursor) dzCursor=(dzCursor+1)%skiers.length;
         rider.body.setMatrixAt(i,M4); rider.head.setMatrixAt(i,M4); (s.board?rider.board:rider.ski).setMatrixAt(i,M4); (s.board?rider.brdPl:rider.skiPl).setMatrixAt(i,M4);
+        if (s===follow.s && mode!=='chair') heroSkier(s,i,V,P[3],0,0,ks*s.sz*SKIER_SIZE,ks,true,0,0); // skating / waiting: upright, skis flat
+        crowdHi(s,i,mode==='chair');
         return;
       }
       // the odd skier stops for a breather (never the ski-school snake)
@@ -3186,7 +3479,11 @@ function animate(dt){
       const sc=ks*s.sz*SKIER_SIZE; SC.set(sc,sc,sc); M4.compose(V,Q,SC);
       rider.body.setMatrixAt(i,M4); rider.head.setMatrixAt(i,M4); (s.board?rider.board:rider.ski).setMatrixAt(i,M4);
       E.set(plR,plP,yaw,'ZYX'); Q.setFromEuler(E); M4.compose(V,Q,SC); (s.board?rider.brdPl:rider.skiPl).setMatrixAt(i,M4); // skis/board lie along the slope
+      if (s===follow.s) heroSkier(s,i,V,yaw,plP,roll,sc,ks,moving,spd,mg);
+      crowdHi(s,i);
     });
+    if (!heroSk.seen) heroSkierHide();
+    crowdHiEnd();
     for (const m of Object.values(rider)) m.instanceMatrix.needsUpdate=true;
     updateSpray(dt*fx.speed);
     if (follow.s) followTick(t,dt);
@@ -3435,7 +3732,7 @@ function screenOf(x,y,z){
 function skierAt(px,py,R=30){
   let best=-1, bd=R;
   for (let i=0;i<skiers.length;i++){
-    rider.body.getMatrixAt(i,_m); _m.decompose(_p,_q,_s); if (_s.x===0) continue;
+    rider.body.getMatrixAt(i,_m); _m.decompose(_p,_q,_s); if (_s.x===0){ if (!crowdMatrix(i,_m)) continue; _m.decompose(_p,_q,_s); }
     const sc=screenOf(_p.x,_p.y,_p.z+1.1*_s.z); if (!sc) continue;
     const d=Math.hypot(sc[0]-px,sc[1]-py); if (d<bd){ bd=d; best=i; }
   }
@@ -3491,14 +3788,14 @@ const FOV0=36.86989764584402;  // Mapbox's default vertical field of view
 function setFP(on){
   follow.fp=on; follow.fh=null; follow.alt=null; follow.pitch=null;
   follow.fov=null; if (!on && Math.abs(map.transform.fov-FOV0)>0.01) map.transform.fov=FOV0; document.getElementById('follow').classList.toggle('fp',on);
-  document.getElementById('fpov').textContent=on?'Exit POV':'POV'; window.applyFog&&applyFog(on);
+  document.getElementById('fpov').textContent=on?'Exit POV':'POV'; document.documentElement.classList.toggle('pov',on); window.applyFog&&applyFog(on);
   if (!on){ map.setMaxZoom(follow.maxZ||22); const c=map.getCenter(); map.jumpTo({center:c,zoom:17.4,pitch:62}); }
   else { patchNearPlane(); follow.zt=follow.pt=null; map.setMaxPitch(85); follow.maxZ=map.getMaxZoom(); map.setMaxZoom(24); } // at eye height the implied zoom passes 22; a clamp would shove the camera into the slope
 }
 function stopOrbitSafe(){
  try{ window.stopOrbit&&stopOrbit(); }catch(e){} }
 function followTick(t,dt){
-  const s=follow.s; rider.body.getMatrixAt(follow.i,_m); _m.decompose(_p,_q,_s);
+  const s=follow.s; if (heroSk.hidI===follow.i) _m.copy(heroSk.bodyM); else if (!crowdMatrix(follow.i,_m)) rider.body.getMatrixAt(follow.i,_m); _m.decompose(_p,_q,_s);
   let x=_p.x, y=_p.y, z=_p.z+1.6*_s.z, h=null;
   if (_s.x===0){ // hidden inside a cabin: track the cabin along the line
     if (s.st==='cabin'){ const l=s.L.l, d=Math.max(0,l.up.L-(s.T-t)*l.spec.speed); at(l.up,d,P); x=P[0]; y=P[1]; z=P[2]-4; h=P[3]; }
@@ -3507,7 +3804,7 @@ function followTick(t,dt){
   if (h==null) h=new THREE.Euler().setFromQuaternion(_q,'ZYX').z;
   if (follow.last && dt>0){ const v=Math.hypot(x-follow.last[0],y-follow.last[1])/(dt*Math.max(fx.speed,0.01)); if (v<60) follow.spd+= (v-follow.spd)*0.08; }
   follow.last=[x,y]; follow.ll=[x,y,z];
-  document.getElementById('fwhat').textContent=followStatus(s);
+  document.getElementById('fwhat').textContent=followStatus(s); document.getElementById('fctl').disabled=s.st==='ride'||s.st==='cabin'||_s.x===0; // on the snow only
   document.getElementById('fspd').textContent=`${Math.round(follow.spd*2.237)} mph`;
   const eye=_s.x===0? z : _p.z+1.6*_s.z+0.35;
   const sc=follow.fp?null:screenOf(x,y,z+0.6*Math.max(1,_s.z)), tag=document.getElementById('ftag');
@@ -3521,18 +3818,20 @@ function followTick(t,dt){
     let fh=follow.fh==null?hw:follow.fh; fh+=Math.atan2(Math.sin(hw-fh),Math.cos(hw-fh))*rate; follow.fh=fh;  // smooth out carving
     const bearing=90-fh*180/Math.PI;
     // over-the-shoulder: the eye trails a few metres behind and above the rider, so they stay in shot
-    const cf=Math.cos(fh), sf=Math.sin(fh), BACK=6, UP=s.st==='ride'?1.8:2.6;
+    const gnd=s.st!=='ride' && _s.x!==0, k=Math.max(0.6,_s.z), sp=Math.min(25,follow.spd), feet=_p.z; // on snow: Free Ski's chase framing
+    const cf=Math.cos(fh), sf=Math.sin(fh), BACK=gnd?(5.5+sp*0.08)*k:6, UP=s.st==='ride'?1.8:2.6;
     const ex=x-cf*BACK, ey=y-sf*BACK;
     // never let the eye dip into the terrain mesh: check under the eye and a few metres around it
-    let alt=eye+UP;
+    let alt=gnd?feet+2.62*k:eye+UP;
     for (const [ahead,side,clear] of [[0,0,2.2],[-2,0,2],[0,2.5,1.8],[0,-2.5,1.8],[4,0,1.6],[8,0,1.2]]){ const q=toLL(ex+cf*ahead-sf*side,ey+sf*ahead+cf*side), g=terrainAt(q.lng,q.lat); if (g!=null) alt=Math.max(alt,g+clear); }
     follow.alt=follow.alt==null?alt:Math.max(alt,follow.alt+(alt-follow.alt)*0.25);
     const pos=mapboxgl.MercatorCoordinate.fromLngLat(toLL(ex,ey),follow.alt); follow.eye=[ex,ey,follow.alt];
     // Mapbox can't draw terrain once the camera tilts past level, so stay a touch below the horizon and widen the
     // lens instead until the chair ahead (which sits uphill, above the horizon) fits in the upper part of the frame.
     // on the ground, aim at the snow ~6 m in front of the rider so they sit in the lower part of the frame
-    const AH=6, tq=toLL(x+cf*AH,y+sf*AH), tg=terrainAt(tq.lng,tq.lat), tz=tg!=null?tg+1:z-1;
-    let pitch=Math.min(84,Math.max(50,90-Math.atan2(follow.alt-tz,BACK+AH)*180/Math.PI)), fov=FOV0;
+    const AH=gnd?(5.6+sp*0.14)*k:6, tq=toLL(x+cf*AH,y+sf*AH), tg=terrainAt(tq.lng,tq.lat);
+    const tz=gnd? feet+0.92*k+0.52*Math.max(-4.5*k,Math.min(3.8*k,(tg??feet)-feet)) : tg!=null?tg+1:z-1; // aim just above the rider, half the slope
+    let pitch=Math.min(84,Math.max(50,90-Math.atan2(follow.alt-tz,BACK+AH)*180/Math.PI)), fov=gnd?53+Math.min(8,sp*0.32):FOV0;
     if (look){ const up=Math.atan2(look[2]-follow.alt, Math.hypot(look[0]-ex,look[1]-ey))*180/Math.PI;
       pitch=Math.min(84,Math.max(55,90+up-4)); fov=Math.min(60,Math.max(FOV0,2*(up-(pitch-90)+9))); }
     follow.pitch=follow.pitch==null?pitch:follow.pitch+(pitch-follow.pitch)*0.15;
@@ -3562,7 +3861,9 @@ function followTick(t,dt){
 }
 function wireFollow(){
   map.doubleClickZoom.disable();
+  window.stopMapSkierFollow=()=>{ if (follow.s) stopFollow(); };
   map.on('dblclick',e=>{
+    if (freeSkiGame.play&&!freeSkiGame.browsing) return;
     const i=skierAt(e.point.x,e.point.y);
     if (i>=0){ e.preventDefault(); startFollow(i); setTimeout(()=>window.clearSel&&clearSel(),0); }
     else map.easeTo({zoom:map.getZoom()+1,around:e.lngLat,duration:350});
@@ -3570,7 +3871,13 @@ function wireFollow(){
   map.on('dragstart',e=>{ if (follow.s && e.originalEvent) stopFollow(); });
   document.getElementById('fstop').onclick=stopFollow;
   document.getElementById('fpov').onclick=e=>{ e.currentTarget.blur(); toggleFP(); };
+  document.getElementById('immX').onclick=e=>{ e.currentTarget.blur(); if (freeSkiGame.play) leaveFreeSki(); else stopFollow(); };
+  document.getElementById('fctl').onclick=()=>{ const s=follow.s, l=follow.ll; if (!s || !l) return;
+    const ll=toLL(l[0],l[1]), h=follow.fh??0, yaw=Math.atan2(Math.cos(h),-Math.sin(h)); // map heading (x east, y north) -> Free Ski yaw (x east, z south)
+    const q=new URLSearchParams({play:'1', at:[ll.lng.toFixed(6),ll.lat.toFixed(6),yaw.toFixed(3)].join(','), col:(s.col>>>0).toString(16).padStart(6,'0')});
+    location.href=location.pathname+'?'+q; };
   addEventListener('keydown',e=>{
+    if (freeSkiGame.play&&!freeSkiGame.browsing) return;
     if (e.code!=='Space' || /INPUT|TEXTAREA|SELECT/.test(document.activeElement?.tagName)) return;
     e.preventDefault(); toggleFP();
   });
@@ -3599,12 +3906,170 @@ function setLight(name){
   eggVis();
 }
 
+// ---------- Free Ski: the overview's 3D dissolves as you zoom down to the skier ----------
+const overviewOpacity={value:1};
+const fadedMaterials=new WeakSet();
+function prepareOverviewFade(){
+  if (!freeSkiGame.play) return;
+  scene.traverse(({material})=>{
+    if (!material?.onBeforeCompile||material.isShaderMaterial||fadedMaterials.has(material)) return;
+    fadedMaterials.add(material);
+    const compile=material.onBeforeCompile, key=material.customProgramCacheKey();
+    const fade=material.transparent?'diffuseColor.a*=overviewOpacity;':`
+      float speckle=fract(52.9829189*fract(dot(gl_FragCoord.xy,vec2(0.06711056,0.00583715))));
+      if(speckle>=overviewOpacity) discard;`;
+    material.onBeforeCompile=(shader,renderer)=>{
+      compile.call(material,shader,renderer);
+      shader.uniforms.overviewOpacity=overviewOpacity;
+      shader.fragmentShader=shader.fragmentShader.replace('#include <common>','#include <common>\nuniform float overviewOpacity;')
+        .replace('#include <opaque_fragment>',`${fade}\n#include <opaque_fragment>`);
+    };
+    material.customProgramCacheKey=()=>key+(material.transparent?'|overview-alpha':'|overview-mask');
+    material.needsUpdate=true;
+  });
+}
+function buildOverviewLandcover(){ if (freeSkiGame.play) return; buildForest(); buildRocks(); }
+
+// ---------- the followed skier, up close: Free Ski's rigged skier (legs bend to the bindings, leans, tucks) ----------
+const heroSk={make:null, loading:false, kit:null, wrap:null, col:null, seen:false, bodyM:new THREE.Matrix4(), hidI:-1}; // bodyM: the followed skier's real matrix, which followTick reads while its instance is hidden
+const HERO_BASIS=new THREE.Matrix4().makeBasis(new THREE.Vector3(0,1,0),new THREE.Vector3(0,0,1),new THREE.Vector3(1,0,0)); // rig is y-up/+z forward; map is z-up/+x forward
+function heroSkShadow(){ // radial gradient disc in the wrap's slope plane (map z-up), stretched along the skis
+    if (!heroSk.shadow){ const c=document.createElement('canvas'); c.width=c.height=64; const g=c.getContext('2d'), gr=g.createRadialGradient(32,32,2,32,32,32);
+      gr.addColorStop(0,'rgba(31,54,88,.54)'); gr.addColorStop(.36,'rgba(31,54,88,.38)'); gr.addColorStop(1,'rgba(31,54,88,0)'); g.fillStyle=gr; g.fillRect(0,0,64,64);
+      const tex=new THREE.CanvasTexture(c); tex.colorSpace=THREE.SRGBColorSpace;
+      const m=new THREE.Mesh(new THREE.CircleGeometry(1,20), new THREE.MeshBasicMaterial({map:tex,transparent:true,depthWrite:false,polygonOffset:true,polygonOffsetFactor:-2,polygonOffsetUnits:-2}));
+      m.scale.set(1.05,0.62,1); m.position.z=0.03; m.renderOrder=1; heroSk.shadow=m; }
+    return heroSk.shadow;
+  }
+function heroSkierHide(){ heroSk.hidI=-1; if (heroSk.wrap) heroSk.wrap.visible=false; }
+function heroSkier(s,i,V,yaw,plP,roll,sc,ks,moving,spd,mg){
+  if (s.board || ks>2.5) return false;
+  if (!heroSk.make){
+    if (!heroSk.loading){ heroSk.loading=true;
+      import(new URL('skier.js',freeSkiGame.base).href).then(m=>{ heroSk.make=m.makeSkier; }).catch(e=>console.warn('[hero skier]',e)); }
+    return false;
+  }
+  if (!heroSk.kit || heroSk.col!==s.col){
+    if (heroSk.wrap) groups.skiers.remove(heroSk.wrap);
+    const hex='#'+(s.col>>>0).toString(16).padStart(6,'0');
+    heroSk.kit=heroSk.make(hex); heroSk.col=s.col;
+    const inner=new THREE.Group(); inner.quaternion.setFromRotationMatrix(HERO_BASIS); inner.add(heroSk.kit.root);
+    heroSk.wrap=new THREE.Group(); heroSk.wrap.add(inner); heroSk.wrap.add(heroSkShadow()); groups.skiers.add(heroSk.wrap);
+  }
+  const w=heroSk.wrap; w.visible=true; heroSk.seen=true;
+  w.position.copy(V); w.scale.setScalar(sc);
+  E.set(0,plP,yaw,'ZYX'); w.quaternion.setFromEuler(E);      // stand along the slope; the rig does its own lean and edging
+  const lean=Math.max(-1,Math.min(1,roll/0.45));
+  heroSk.kit.pose({lean, edge:lean, tuck:moving&&spd>9?Math.min(1,(spd-9)/6):0, brake:moving?0.15*mg:0.55, time:fx.t, fatigue:0});
+  rider.body.getMatrixAt(i,heroSk.bodyM); heroSk.hidI=i;
+  for (const m of [rider.body,rider.head,rider.ski,rider.skiPl]) m.setMatrixAt(i,ZERO4);
+  return true;
+}
+
+// ---------- the crowd up close: Free Ski's skier, baked light and instanced ----------
+const crowd={ready:false, max:HQ?450:150, on:false, D2:0, eye:[0,0,0], sets:null, of:null, ofK:null, mat:null, cand:null};
+const _hm=new THREE.Matrix4(), _hc=new THREE.Color(), _hv=new THREE.Vector3(), _hs=new THREE.Vector3();
+function crowdBake(kit,basis,{noPoles=false,skis=false,extra=null}={}){ // rig -> one geometry: position, normal, colour, tint id
+  if (extra) kit.root.add(extra);
+  kit.root.updateMatrixWorld(true);
+  const LO={SphereGeometry:new THREE.SphereGeometry(1,7,5), CapsuleGeometry:new THREE.CapsuleGeometry(1,1,2,6)};
+  const skip=new Set(); if (!skis) for (const k of kit.skis) k.traverse(o=>skip.add(o));
+  const P=[],Nn=[],C=[],T=[],I=[], M=new THREE.Matrix4(), NM=new THREE.Matrix3(), v=new THREE.Vector3();
+  kit.root.traverse(o=>{
+    if (!o.isMesh || skip.has(o)) return;
+    const c=o.material.color, hex=c.getHex();
+    if (noPoles && (hex===0x525d59 || hex===0x252e32)) return;           // pole shafts and baskets
+    if (Math.max(o.scale.x,o.scale.y,o.scale.z)<0.03) return;          // buckles, zipper pulls, seams
+    const t=o.geometry.type, g=LO[t] || (t==='LatheGeometry'?new THREE.LatheGeometry(o.geometry.parameters.points,10):o.geometry);
+    let tint=0, sh=[c.r,c.g,c.b];
+    if (c.g<0.01 && c.r>0.05 && Math.abs(c.r-c.b)<0.01){ tint=1; sh=[c.r,c.r,c.r]; }                 // jacket (+ darker trim)
+    else if (c.g>0.5 && c.r<0.15 && c.b<0.15){ const k=c.g>0.95?1:1.18; tint=2; sh=[k,k,k]; }     // pants (+ lighter panels)
+    else if (hex===0xedf3f1){ tint=3; sh=[1,1,1]; }                                                   // helmet
+    M.multiplyMatrices(basis,o.matrixWorld); NM.getNormalMatrix(M);
+    const p=g.attributes.position, n=g.attributes.normal, base=P.length/3;
+    for (let k=0;k<p.count;k++){ v.fromBufferAttribute(p,k).applyMatrix4(M); P.push(v.x,v.y,v.z);
+      v.fromBufferAttribute(n,k).applyMatrix3(NM).normalize(); Nn.push(v.x,v.y,v.z); C.push(...sh); T.push(tint); }
+    if (g.index) for (let k=0;k<g.index.count;k++) I.push(base+g.index.getX(k)); else for (let k=0;k<p.count;k++) I.push(base+k);
+  });
+  const geo=new THREE.BufferGeometry();
+  geo.setAttribute('position',new THREE.Float32BufferAttribute(P,3)); geo.setAttribute('normal',new THREE.Float32BufferAttribute(Nn,3));
+  geo.setAttribute('color',new THREE.Float32BufferAttribute(C,3)); geo.setAttribute('tint',new THREE.Float32BufferAttribute(T,1)); geo.setIndex(I);
+  return geo;
+}
+function crowdSet(geo,max){
+  for (const a of ['iJak','iPnt','iHel']){ const b=new THREE.InstancedBufferAttribute(new Float32Array(max*3),3); b.setUsage(THREE.DynamicDrawUsage); geo.setAttribute(a,b); }
+  const m=new THREE.InstancedMesh(geo,crowd.mat,max); m.count=0; m.frustumCulled=false; m.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+  groups.skiers.add(m); return {mesh:m, n:0, max, jak:geo.attributes.iJak, pnt:geo.attributes.iPnt, hel:geo.attributes.iHel};
+}
+function crowdBuild(){
+  crowd.mat=new THREE.MeshStandardMaterial({roughness:0.62, vertexColors:true});
+  crowd.mat.onBeforeCompile=sh=>{
+    sh.vertexShader='attribute float tint; attribute vec3 iJak; attribute vec3 iPnt; attribute vec3 iHel;\n'+sh.vertexShader.replace('#include <color_vertex>',
+      '#include <color_vertex>\n  vColor.rgb*= tint<0.5?vec3(1.0): tint<1.5?iJak: tint<2.5?iPnt: iHel;'); };
+  const mk=()=>heroSk.make('#ff00ff','#00ff00');   // marker colours: the shader swaps in each rider's own
+  const ski=mk(); ski.pose({lean:0,edge:0,tuck:0.25,brake:0.12,time:0});
+  const brd=mk(); brd.pose({lean:0,edge:0,brake:0.5,time:0},k=>{ const sd=Math.sign(k.position.x)||1; k.position.set(sd*0.25,0.06,0); k.rotation.set(0,sd*0.26,0); }); // ±15° duck stance
+  const sitS=mk(); sitS.pose({seat:1,time:0});
+  const sitB=mk(); sitB.pose({seat:1,time:0},k=>{ const sd=Math.sign(k.position.x)||1; k.position.x=sd*0.2; });
+  const board=new THREE.Mesh(new THREE.BoxGeometry(1.45,0.025,0.27),new THREE.MeshStandardMaterial({color:'#2b3440'})); board.position.set(0,0.27,0.43);
+  const side=new THREE.Matrix4().makeRotationZ(-Math.PI/2).multiply(HERO_BASIS);     // board along travel, rider side-on
+  const n=skiers.length, max=crowd.max, maxSit=Math.round(max*0.45);
+  crowd.sets=[crowdSet(crowdBake(ski,HERO_BASIS),max), crowdSet(crowdBake(brd,side,{noPoles:true}),max),
+              crowdSet(crowdBake(sitS,HERO_BASIS,{skis:true}),maxSit), crowdSet(crowdBake(sitB,HERO_BASIS,{noPoles:true,extra:board}),maxSit)];
+  crowd.of=new Int32Array(n); crowd.ofK=new Uint8Array(n);
+  crowd.cand={n:0, i:new Int32Array(n), d:new Float32Array(n), k:new Uint8Array(n), m:new Float32Array(n*16), ord:[]};
+  crowd.ready=true;
+}
+function crowdHiBegin(ks){
+  crowd.on=fx.on.skiers && ks<=1.6;      // zoomed out further, riders are a few pixels: capsules are plenty
+  if (!crowd.on) return;
+  if (!crowd.ready){
+    if (heroSk.make) crowdBuild();
+    else if (!heroSk.loading){ heroSk.loading=true; import(new URL('skier.js',freeSkiGame.base).href).then(m=>{ heroSk.make=m.makeSkier; }).catch(e=>console.warn('[crowd]',e)); }
+    if (!crowd.ready){ crowd.on=false; return; }
+  }
+  // detailed once a rider would be more than ~6 px tall: distance limit from the lens and the rider's size on the map
+  const cv=map.getCanvas(), focal=cv.clientHeight/2/Math.tan(map.transform.fov*Math.PI/360), D=1.87*SKIER_SIZE*ks*focal/6;
+  crowd.D2=D*D; const c=map.getFreeCameraOptions().position;
+  if (c){ crowd.eye[0]=(c.x-O.x)/S; crowd.eye[1]=-(c.y-O.y)/S; crowd.eye[2]=c.toAltitude(); }
+  crowd.cand.n=0; crowd.of.fill(0); crowd.mat.emissive.copy(mat.skier.emissive);
+}
+function crowdHi(s,i,seated){ // note a rider who's close enough; crowdHiEnd hands out the detailed meshes nearest first
+  if (!crowd.on) return;                                  // the hero, when drawn, has already zeroed its capsule
+  if (seated){ _hv.copy(V); _hv.z-=0.02*SC.x; _hs.setScalar(SC.x); _hm.compose(_hv,Q,_hs); }   // chair: hips on the seat, unsquashed
+  else { rider.body.getMatrixAt(i,_hm); if (_hm.elements[0]===0 && _hm.elements[1]===0 && _hm.elements[2]===0) return; }
+  const e=_hm.elements, dx=e[12]-crowd.eye[0], dy=e[13]-crowd.eye[1], dz=e[14]-crowd.eye[2], d=dx*dx+dy*dy+dz*dz;
+  if (d>crowd.D2) return;
+  const C=crowd.cand, k=C.n++; C.i[k]=i; C.d[k]=d; C.k[k]=(s.board?1:0)+(seated?2:0); C.m.set(e,k*16);
+}
+function crowdHiEnd(){
+  if (!crowd.ready) return;
+  const sets=crowd.sets; for (const set of sets) set.n=0;
+  if (!crowd.on && crowd.any){ crowd.of.fill(0); crowd.any=false; }   // zoomed back out: nobody is detailed any more
+  if (crowd.on){
+    crowd.any=true;
+    const C=crowd.cand, ord=C.ord; ord.length=C.n; for (let k=0;k<C.n;k++) ord[k]=k;
+    if (C.n>sets[3].max) ord.sort((a,b)=>C.d[a]-C.d[b]);            // only bother sorting when a cap could bite
+    for (const k of ord){
+      const kind=C.k[k], set=sets[kind]; if (set.n>=set.max) continue;
+      const i=C.i[k], s=skiers[i], j=set.n++; _hm.fromArray(C.m,k*16); set.mesh.setMatrixAt(j,_hm); crowd.of[i]=j+1; crowd.ofK[i]=kind;
+      _hc.setHex(s.col); set.jak.setXYZ(j,_hc.r,_hc.g,_hc.b); _hc.setHex(s.pnt??0x2b2d42); set.pnt.setXYZ(j,_hc.r,_hc.g,_hc.b); _hc.setHex(s.hel); set.hel.setXYZ(j,_hc.r,_hc.g,_hc.b);
+      rider.body.setMatrixAt(i,ZERO4); rider.head.setMatrixAt(i,ZERO4); (s.board?rider.board:rider.ski).setMatrixAt(i,ZERO4);
+      if (kind>1) (s.board?rider.brdPl:rider.skiPl).setMatrixAt(i,ZERO4);                    // seated: skis/board are in the mesh
+    }
+  }
+  for (const set of sets){ set.mesh.count=set.n; if (set.n){ set.mesh.instanceMatrix.needsUpdate=true; set.jak.needsUpdate=set.pnt.needsUpdate=set.hel.needsUpdate=true; } }
+}
+function crowdMatrix(i,m){ const k=crowd.of?.[i]; if (!k) return false; crowd.sets[crowd.ofK[i]].mesh.getMatrixAt(k-1,m); return true; }
+
 // ---------- Mapbox custom layer ----------
 const layer={
   id:'three-fx', type:'custom', renderingMode:'3d',
   onAdd(m,gl){ this.r=new THREE.WebGLRenderer({canvas:m.getCanvas(),context:gl,antialias:true}); this.r.autoClear=false; },
   render(gl,matrix){
     if (!fx.ready) return;
+    overviewOpacity.value=freeSkiGame.play?1-smooth(15.25,18.5,map.getZoom()):1;
+    if (overviewOpacity.value<=0){ fx.last=performance.now(); return; }
     const now=performance.now(), dt=Math.min(0.1,(now-fx.last)/1000); fx.last=now;
     animate(dt);
     groups.forest.visible=fx.on.forest && map.getZoom()>12.4;
@@ -3616,16 +4081,17 @@ const layer={
       const cv=map.getCanvas(), z=map.getZoom(), u=liftLineMat.uniforms;
       u.res.value.set(cv.width,cv.height);
       u.width.value=(z<14?3.2:z<16?3.2-(z-14)*0.8:1.6)*(cv.width/(cv.clientWidth||cv.width)); // the canvas's real pixel ratio (capped above)
-      u.opacity.value=z<15.5?1:Math.max(0.55,1-(z-15.5)*0.3); if (fx.real) u.opacity.value=0; // Realistic: cables and chairs only
+      u.opacity.value=overviewOpacity.value*(z<15.5?1:Math.max(0.55,1-(z-15.5)*0.3)); if (fx.real) u.opacity.value=0; // Realistic: cables and chairs only
     }
     hero.frame(); look4Frame(dt); heroShadow(this.r,gl);
+    fx.L.elements[10]=mapboxgl.MercatorCoordinate.fromLngLat(map.getCenter()).meterInMercatorCoordinateUnits(); // heights scale like Mapbox's terrain
     camera.projectionMatrix=new THREE.Matrix4().fromArray(matrix).multiply(fx.L);
     this.r.resetState(); this.r.render(scene,camera);
     if (fx.speed>0){ if (!DIRECTOR && !follow.s && performance.now()-(fx.moveT||0)>1500){ if (!fx.idleT) fx.idleT=setTimeout(()=>{ fx.idleT=0; map.triggerRepaint(); },28); } else map.triggerRepaint(); }
   }
 };
 
-function rebuild(){ hero.reset(); buildLifts(); buildSkiers(); buildClouds(); buildLandmarks(); buildForest(); buildRocks(); buildMoguls(); buildEggs(); buildSun(); buildTown3D(); buildLake(); setLight(fx.light); applyVis(); }
+function rebuild(){ hero.reset(); buildLifts(); buildSkiers(); buildClouds(); buildLandmarks(); buildOverviewLandcover(); buildMoguls(); buildEggs(); buildSun(); if (!freeSkiGame.play) buildTown3D(); buildLake(); prepareOverviewFade(); setLight(fx.light); applyVis(); }
 function applyVis(){
   groups.lifts.visible=fx.on.lifts; groups.skiers.visible=fx.on.skiers; groups.clouds.visible=fx.on.clouds;
   groups.forest.visible=fx.on.forest && map.getZoom()>12.4;
@@ -3633,7 +4099,7 @@ function applyVis(){
   // with 3D cables on, the draped lift line becomes a soft ground track
   // with 3D lifts on, the red line lives in the air; the ground keeps only a faint cable shadow
   if (map.getLayer('lift-line')) map.setLayoutProperty('lift-line','visibility', fx.on.lifts?'none':'visible');
-  if (map.getLayer('lift-shadow')) map.setPaintProperty('lift-shadow','line-opacity', fx.on.lifts?0.22:0.45);
+  if (!freeSkiGame.play && map.getLayer('lift-shadow')) map.setPaintProperty('lift-shadow','line-opacity', fx.on.lifts?0.22:0.45);
   map.triggerRepaint();
 }
 
@@ -3643,7 +4109,9 @@ async function init(){
   O=om; S=om.meterInMercatorCoordinateUnits();
   fx.L=new THREE.Matrix4().makeTranslation(O.x,O.y,0).scale(new THREE.Vector3(S,-S,S));
   fx.ex=+document.getElementById('ex').value;
+  await freeSkiGame.whenBrowsing();
   await loadDEM();
+  await freeSkiGame.whenBrowsing();
   // point every run downhill on the real terrain so the chevrons show the fall line
   let flipped=0;
   for (const f of data.runs.features){
@@ -3661,7 +4129,7 @@ async function init(){
   document.querySelector('[data-l=snowcover]').addEventListener('change',e=>{ snow.on=e.target.checked; applySnow(); });
   document.querySelectorAll('#views button').forEach(b=>b.addEventListener('click',()=>{ snow.view=b.dataset.v; applySnow(); }));
   rebuild();
-  map.addLayer({...layer, slot:'top'}); addCloudShade(); if (post.on) map.addLayer({...postLayer, slot:'top'});
+  map.addLayer({...layer, slot:'top'}); addCloudShade(); if (post.on && !freeSkiGame.play) map.addLayer({...postLayer, slot:'top'});
   // labels always draw last: above the 3D forest, lifts, skiers and clouds
   for (const id of ['lift-ends','run-names','lift-names']) if (map.getLayer(id)) map.moveLayer(id);
   map.on('move',()=>{ fx.moveT=performance.now(); }); fx.moveT=performance.now();
