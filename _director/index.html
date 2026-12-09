@@ -23,6 +23,10 @@
   #sideTog svg{transition:transform .25s ease}
   #app.collapsed #sideTog svg{transform:rotate(180deg)}
   #map{flex:1;position:relative}
+  .real #map .mapboxgl-canvas{filter:contrast(1.07) saturate(1.12) brightness(1.01)}
+  .real #map .mapboxgl-marker{display:none!important}
+  #vig{position:absolute;inset:0;pointer-events:none;z-index:0;opacity:0;transition:opacity .4s;background:radial-gradient(ellipse at 50% 45%,rgba(0,0,0,0) 55%,rgba(8,14,28,.32) 100%)}
+  .real #vig{opacity:1}
   /* director mode (?director): clean 16:9 frame for the promo cut */
   .director aside{display:none!important}
   .director #map>:not(.mapboxgl-canvas-container):not(.mapboxgl-control-container):not(#intro):not(#dirOv){display:none!important}
@@ -332,6 +336,10 @@
       <label class="row"><div>Moguls<small>Bump fields on steep open faces</small></div><span class="tog"><input type="checkbox" data-fx="moguls" checked><span></span></span></label>
       <label class="row"><div>Lift towers &amp; cabins<small>Sagging cables, moving chairs</small></div><span class="tog"><input type="checkbox" data-fx="lifts" checked><span></span></span></label>
       <label class="row"><div>Skiers<small>Traffic flowing down runs</small></div><span class="tog"><input type="checkbox" data-fx="skiers" checked><span></span></span></label>
+      </div>
+      <h3>Look</h3>
+      <div class="list">
+      <label class="row"><div>Realistic look<small>No map graphics · film colour grade</small></div><span class="tog"><input type="checkbox" id="realTog"><span></span></span></label>
       </div>
       <h3>Weather</h3>
       <div class="list">
@@ -1215,6 +1223,8 @@ function elev(lon,lat){
 // 3) A small WebGL compositor turns that into a soft-edged snow layer for any depth → the slider is live.
 // Two regions: the resort at ~1.9 m/px, and the surrounding Sierra/Tahoe basin at ~15 m/px beneath it.
 const SUN_AZ=158*Math.PI/180, SUN_ALT=26*Math.PI/180;
+// azimuth, altitude (deg): the midday December sun, and a low sun at either end of the day (long shadows, alpenglow)
+const SUNS={day:[158,26], dawn:[118,8], dusk:[238,7]};
 const MID_M=2300; // depths are quoted at mid-mountain (~7,550 ft)
 const smooth=(a,b,x)=>{ const t=Math.min(1,Math.max(0,(x-a)/(b-a))); return t*t*(3-2*t); };
 const elevFactor=z=>Math.min(1.4,Math.max(0.6,1+(z-MID_M)/900*0.45));
@@ -1249,20 +1259,34 @@ async function buildMosaic(R){
     for (let j=0;j<256;j++){ const row=((ty-y0)*256+j)*W+(tx-x0)*256; for (let i=0;i<256;i++) e[row+i]=t?t[j*256+i]:1900; }
   }
   const lat=(bb[0]+bb[2])/2*Math.PI/180, px=40075016*Math.cos(lat)/2**z/256;
-  const lit=new Float32Array(W*H), sl=new Float32Array(W*H), no=new Float32Array(W*H), ao=new Float32Array(W*H);
-  const sv=[Math.sin(SUN_AZ)*Math.cos(SUN_ALT), Math.cos(SUN_AZ)*Math.cos(SUN_ALT), Math.sin(SUN_ALT)];
+  const sl=new Float32Array(W*H), no=new Float32Array(W*H), ao=new Float32Array(W*H);
   const blur=boxBlur(e,W,H,Math.max(3,Math.round(70/px)));
-  const dx=Math.sin(SUN_AZ), dy=-Math.cos(SUN_AZ), rise=Math.tan(SUN_ALT)*px, sinA=Math.sin(SUN_ALT);
+  for (let y=0;y<H;y++) for (let x=0;x<W;x++){
+    const k=y*W+x, xl=x>0?x-1:x, xr=x<W-1?x+1:x, yu=y>0?y-1:y, yd=y<H-1?y+1:y;
+    const dE=(e[y*W+xr]-e[y*W+xl])/((xr-xl)*px), dN=-(e[yd*W+x]-e[yu*W+x])/((yd-yu)*px);
+    const inv=1/Math.hypot(dE,dN,1), nx=-dE*inv, ny=-dN*inv, nz=inv, h=Math.hypot(nx,ny)||1;
+    sl[k]=Math.acos(nz)*180/Math.PI; no[k]=(ny/h)*Math.min(1,h*4);
+    ao[k]=Math.min(1.08,Math.max(0.5,1+(e[k]-blur[k])/40));
+  }
+  R.mos={x0,y0,W,H,e,px,sl,no,ao:boxBlur(ao,W,H,2),lit:{}};
+  R.mos.lit.day=await lightPass(R,'day');
+}
+// sunlight with soft ray-marched cast shadows for one sun position, normalised so flat ground under the midday sun = 1
+async function lightPass(R,name,quiet){
+  const m=R.mos, {W,H,e,px}=m, az=SUNS[name][0]*Math.PI/180, al=SUNS[name][1]*Math.PI/180;
+  const sv=[Math.sin(az)*Math.cos(al), Math.cos(az)*Math.cos(al), Math.sin(al)];
+  const dx=Math.sin(az), dy=-Math.cos(az), rise=Math.tan(al)*px, norm=Math.sin(SUN_ALT), march=R.march*(name==='day'?1:1.8);
+  const lit=new Float32Array(W*H), every=quiet?15:63;
   for (let y=0;y<H;y++){
     for (let x=0;x<W;x++){
       const k=y*W+x, xl=x>0?x-1:x, xr=x<W-1?x+1:x, yu=y>0?y-1:y, yd=y<H-1?y+1:y;
       const dE=(e[y*W+xr]-e[y*W+xl])/((xr-xl)*px), dN=-(e[yd*W+x]-e[yu*W+x])/((yd-yu)*px);
-      const inv=1/Math.hypot(dE,dN,1), nx=-dE*inv, ny=-dN*inv, nz=inv, h=Math.hypot(nx,ny)||1;
+      const inv=1/Math.hypot(dE,dN,1), nx=-dE*inv, ny=-dN*inv, nz=inv;
       const diff=Math.max(0,nx*sv[0]+ny*sv[1]+nz*sv[2]);
       let vis=1;
       if (diff>0){ // march toward the sun; penumbra widens with distance for soft edges
         const h0=e[k]+2;
-        for (let s=1.5;s<R.march;s+=1.5){
+        for (let s=1.5;s<march;s+=1.5){
           const sx=(x+dx*s+0.5)|0, sy=(y+dy*s+0.5)|0;
           if (sx<0||sy<0||sx>=W||sy>=H) break;
           const clear=h0+rise*s-e[sy*W+sx];
@@ -1271,12 +1295,26 @@ async function buildMosaic(R){
           if (c<vis){ vis=Math.max(0,c); if (vis<=0) break; }
         }
       }
-      lit[k]=diff*vis/sinA; sl[k]=Math.acos(nz)*180/Math.PI; no[k]=(ny/h)*Math.min(1,h*4);
-      ao[k]=Math.min(1.08,Math.max(0.5,1+(e[k]-blur[k])/40));
+      lit[k]=diff*vis/norm;
     }
-    if ((y&63)===63){ status(`Computing winter sunlight & shadows (${R.name})… ${Math.round(y/H*100)}%`); await yieldUI(); }
+    if ((y&every)===every){
+      if (!quiet) status(name==='day'?`Computing winter sunlight & shadows (${R.name})… ${Math.round(y/H*100)}%`:`Lighting the mountain for ${name}… ${Math.round(y/H*100)}%`);
+      await yieldUI(); }
   }
-  R.mos={x0,y0,W,H,e,lit:boxBlur(lit,W,H,1),sl,no,ao:boxBlur(ao,W,H,2)};
+  return boxBlur(lit,W,H,1);
+}
+// each time of day is computed once (dawn & dusk in the background after load, or on demand)
+function litFor(R,name,quiet){ const m=R.mos; m.litP=m.litP||{};
+  return m.litP[name]=m.litP[name]||lightPass(R,name,quiet).then(a=>{ m.lit[name]=a; comp.lightTex(R); }); }
+async function ensureLit(name,quiet){ for (const R of REGIONS) if (R.mos) await litFor(R,name,quiet); }
+// snow colour = (skylight * occlusion + sunlight * sun term) * photo micro-texture
+const LIGHT_MIX={day:{li:0,amb:[0.60,0.69,0.85],sun:[0.36,0.345,0.30]}, dawn:{li:1,amb:[0.62,0.64,0.84],sun:[0.80,0.55,0.44]},
+  dusk:{li:2,amb:[0.62,0.62,0.82],sun:[0.86,0.52,0.40]}, night:{li:0,amb:[0.56,0.63,0.86],sun:[0.08,0.09,0.12]}};
+function relight(name){
+  comp.setLight(LIGHT_MIX[name]||LIGHT_MIX.day); if (!snow.blocks.length) return; recomposite();
+  if (name==='dawn'||name==='dusk') if (REGIONS.some(R=>R.mos && !R.mos.lit[name])){
+    status(`Lighting the mountain for ${name}…`);
+    ensureLit(name,false).then(()=>{ status(''); if (fx.light===name) recomposite(); }); }
 }
 function mosLookup(m,gx,gy,out){ // bilinear at global DEM-zoom tile coords: lit, ao, slope, northness, elevation
   const px=(gx-m.x0)*256-0.5, py=(gy-m.y0)*256-0.5, W=m.W;
@@ -1284,7 +1322,7 @@ function mosLookup(m,gx,gy,out){ // bilinear at global DEM-zoom tile coords: lit
   const ax=Math.min(1,Math.max(0,px-ix)), ay=Math.min(1,Math.max(0,py-iy)), i=iy*W+ix;
   const w00=(1-ax)*(1-ay), w10=ax*(1-ay), w01=(1-ax)*ay, w11=ax*ay;
   const bl=a=>a[i]*w00+a[i+1]*w10+a[i+W]*w01+a[i+W+1]*w11;
-  out[0]=bl(m.lit); out[1]=bl(m.ao); out[2]=bl(m.sl); out[3]=bl(m.no); out[4]=bl(m.e);
+  out[0]=bl(m.lit.day); out[1]=bl(m.ao); out[2]=bl(m.sl); out[3]=bl(m.no); out[4]=bl(m.e);
 }
 
 // ---------- WebGL compositor ----------
@@ -1296,15 +1334,20 @@ const comp=(()=>{
   const pr=gl.createProgram();
   gl.attachShader(pr,sh(gl.VERTEX_SHADER,`attribute vec2 p; varying vec2 uv; void main(){ uv=vec2(p.x*0.5+0.5,0.5-p.y*0.5); gl_Position=vec4(p,0.,1.); }`));
   gl.attachShader(pr,sh(gl.FRAGMENT_SHADER,`precision highp float;
-    uniform sampler2D tex; uniform float D; uniform vec4 blk; uniform vec4 box; uniform float fe; varying vec2 uv;
+    uniform sampler2D tex; uniform sampler2D lt; uniform float D; uniform vec4 blk; uniform vec4 box; uniform float fe; varying vec2 uv;
+    uniform vec4 mos; uniform float toDem; uniform float li; uniform vec3 amb; uniform vec3 sunc;
     void main(){
       float E=smoothstep(75.,150.,D);  // 0 up to a typical year, 1 at the top of the slider
       vec4 s=texture2D(tex,uv); float code=floor(s.a*255.+0.5), cover;
       if (code<199.5){ float thr=pow(code/199.,2.)*200.; cover=smoothstep(thr*0.8,thr*1.25+3.,D); }
       else { float t=(code-200.)/55.; float canopy=mix(0.18+0.55*smoothstep(0.,90.,D),0.97,E); cover=mix(1.,canopy,t)*smoothstep(0.,8.,D); }
       // epic winters: wind-buffed, blinding fresh powder - rocks and texture drown, shade lifts
-      vec3 col=mix(s.rgb, s.rgb*0.55+vec3(0.44,0.455,0.47), E*0.6);
       vec2 g=mix(blk.xy,blk.zw,uv);
+      // light for this time of day from the DEM mosaic: r/g/b = sun term at day/dawn/dusk, a = sky occlusion
+      vec4 L=texture2D(lt,(g/toDem-mos.xy)/mos.zw);
+      float sun=min(1.45,(li<0.5?L.r:(li<1.5?L.g:L.b))*1.5), ao=0.78+0.22*L.a*1.1;
+      vec3 c=(amb*ao+sunc*sun)*(0.8+0.4*s.r); if (code>199.5) c*=vec3(0.93,0.95,1.0);
+      vec3 col=mix(c, c*0.55+vec3(0.44,0.455,0.47), E*0.6);
       float ex=min(smoothstep(box.x-fe,box.x+fe,g.x),1.-smoothstep(box.z-fe,box.z+fe,g.x));
       float ey=min(smoothstep(box.y-fe,box.y+fe,g.y),1.-smoothstep(box.w-fe,box.w+fe,g.y));
       gl_FragColor=vec4(col, cover*min(ex,ey)*step(0.5,D));
@@ -1313,15 +1356,27 @@ const comp=(()=>{
   const buf=gl.createBuffer(); gl.bindBuffer(gl.ARRAY_BUFFER,buf);
   gl.bufferData(gl.ARRAY_BUFFER,new Float32Array([-1,-1,1,-1,-1,1,1,1]),gl.STATIC_DRAW);
   const loc=gl.getAttribLocation(pr,'p'); gl.enableVertexAttribArray(loc); gl.vertexAttribPointer(loc,2,gl.FLOAT,false,0,0);
-  const U=n=>gl.getUniformLocation(pr,n), uD=U('D'), uBlk=U('blk'), uBox=U('box'), uFe=U('fe');
+  const U=n=>gl.getUniformLocation(pr,n), uD=U('D'), uBlk=U('blk'), uBox=U('box'), uFe=U('fe'), uMos=U('mos'), uToDem=U('toDem'), uLi=U('li'), uAmb=U('amb'), uSun=U('sunc');
+  gl.uniform1i(U('tex'),0); gl.uniform1i(U('lt'),1); gl.uniform1f(uLi,0); gl.uniform3f(uAmb,0.60,0.69,0.85); gl.uniform3f(uSun,0.36,0.345,0.30);
   gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL,false); gl.pixelStorei(gl.UNPACK_COLORSPACE_CONVERSION_WEBGL,gl.NONE);
   return {
     upload(img){ const t=gl.createTexture(); gl.bindTexture(gl.TEXTURE_2D,t);
       gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MIN_FILTER,gl.NEAREST); gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MAG_FILTER,gl.NEAREST);
       gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_S,gl.CLAMP_TO_EDGE); gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_T,gl.CLAMP_TO_EDGE);
       gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,gl.RGBA,gl.UNSIGNED_BYTE,img); return t; },
+    lightTex(R){ // RGBA8 at DEM resolution: sun term for day/dawn/dusk (÷1.5) and sky occlusion (÷1.1)
+      const m=R.mos, n=m.W*m.H, d=new Uint8Array(n*4), L=m.lit, a=L.day, b=L.dawn||a, c=L.dusk||a, q=v=>Math.max(0,Math.min(255,Math.round(v)));
+      for (let i=0;i<n;i++){ d[i*4]=q(a[i]/1.5*255); d[i*4+1]=q(b[i]/1.5*255); d[i*4+2]=q(c[i]/1.5*255); d[i*4+3]=q(m.ao[i]/1.1*255); }
+      gl.activeTexture(gl.TEXTURE1); if (R.ltex) gl.deleteTexture(R.ltex);
+      const t=R.ltex=gl.createTexture(); gl.bindTexture(gl.TEXTURE_2D,t);
+      gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MIN_FILTER,gl.LINEAR); gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MAG_FILTER,gl.LINEAR);
+      gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_S,gl.CLAMP_TO_EDGE); gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_T,gl.CLAMP_TO_EDGE);
+      gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,m.W,m.H,0,gl.RGBA,gl.UNSIGNED_BYTE,d); gl.activeTexture(gl.TEXTURE0); },
+    setLight(L){ gl.uniform1f(uLi,L.li); gl.uniform3f(uAmb,...L.amb); gl.uniform3f(uSun,...L.sun); },
     draw(b,D){
-      gl.viewport(0,MAXB-b.H,b.W,b.H); gl.bindTexture(gl.TEXTURE_2D,b.tex);
+      gl.viewport(0,MAXB-b.H,b.W,b.H);
+      const m=b.R.mos; gl.activeTexture(gl.TEXTURE1); gl.bindTexture(gl.TEXTURE_2D,b.R.ltex); gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D,b.tex);
+      gl.uniform4f(uMos,m.x0,m.y0,m.W/256,m.H/256); gl.uniform1f(uToDem,2**(b.R.satz-b.R.demz));
       gl.uniform1f(uD,D); gl.uniform4f(uBlk,...b.blk); gl.uniform4f(uBox,...b.R.box); gl.uniform1f(uFe,b.R.feather);
       gl.clearColor(0,0,0,0); gl.clear(gl.COLOR_BUFFER_BIT); gl.drawArrays(gl.TRIANGLE_STRIP,0,4);
       b.ctx.clearRect(0,0,b.W,b.H); b.ctx.drawImage(c,0,0,b.W,b.H,0,0,b.W,b.H);
@@ -1351,21 +1406,19 @@ async function bakeBlock(R,bx,by,nx,ny){
     for (let x=0;x<W;x++){
       const i=(y*W+x)*4, r=p[i], gg=p[i+1], b=p[i+2], L=(r+gg+b)/3, Lb=(bd[i]+bd[i+1]+bd[i+2])/3;
       mosLookup(R.mos,(bx+x/512)/toDem, gy, Q);
-      const sun=Math.min(1.45,Q[0]), ao=0.78+0.22*Q[1];
+      // the photo's micro-texture only; sunlight, skylight and occlusion are applied by the compositor per time of day
       const tex=1+Math.max(-0.16,Math.min(0.12,(L-Lb)/255*0.85));
-      // blue skylight fill + warm low sun; deep shade stays luminous blue, never grey
-      let Rr=(0.60*ao+0.36*sun)*tex, G=(0.69*ao+0.345*sun)*tex, B=(0.85*ao+0.30*sun)*tex;
       const water = b>gg*1.04 && b>r*1.12 && L<120 && Q[2]<4; // open lake water never takes snow
       const tree=water?0:smooth(100,50,L)*(b>gg*1.12?0.3:1);
       let code;
       if (water) code=199;
-      else if (tree>0.5){ code=200+Math.round((tree-0.5)*2*55); Rr*=0.93; G*=0.95; }
+      else if (tree>0.5){ code=200+Math.round((tree-0.5)*2*55); }
       else {
         const need=1+9*smooth(190,95,L)+10*tree;
         const thr=Math.min(200,need/Math.max(0.05,depthFactor(Q[4],Q[3],Q[2])));
         code=Math.min(199,Math.round(Math.sqrt(thr/200)*199));
       }
-      p[i]=Rr*255; p[i+1]=G*255; p[i+2]=B*255; p[i+3]=code;
+      p[i]=(tex-0.8)/0.4*255; p[i+1]=0; p[i+2]=0; p[i+3]=code;
     }
   }
   // sample conifer positions for the 3D forest (~11 m grid, jittered)
@@ -1385,6 +1438,8 @@ async function bakeBlock(R,bx,by,nx,ny){
 
 async function buildRegion(R, beforeId){
   await buildMosaic(R);
+  if (fx.light==='dawn'||fx.light==='dusk') await litFor(R,fx.light,false);
+  comp.lightTex(R);
   const z=R.satz, bb=R.bbox;
   const x0=Math.floor(lon2x(bb[1],z)), x1=Math.floor(lon2x(bb[3],z));
   const y0=Math.floor(lat2y(bb[2],z)), y1=Math.floor(lat2y(bb[0],z));
@@ -1420,6 +1475,7 @@ async function buildSnow(){
   await loadDEM(far.demz, far.bbox);
   await buildRegion(far, snow.blocks[0].sid); // slide the basin layers beneath the resort layers
   status(''); Intro.flag('far');
+  setTimeout(()=>ensureLit('dusk',true).then(()=>ensureLit('dawn',true)),5000); // low-sun lighting, ready before it's asked for
 }
 
 let compRaf=0, pauseT=0;
@@ -1929,7 +1985,7 @@ function buildNearForest(){
       .replace('#include <begin_vertex>','#include <begin_vertex>\n  transformed.xy*=1.0+uDeep*0.3*smoothstep(4.0,7.0,transformed.z);\n  transformed.z-=uDeep*4.5;'); };
   const m=new THREE.InstancedMesh(forest.nearGeo,mat,NEAR_MAX); m.count=0; m.frustumCulled=false;
   m.setColorAt(0,new THREE.Color(1,1,1)); m.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
-  forest.near=m; forest.nearCtr=null; forest.nearU.value.set(0,0,0); groups.forest.add(m);
+  forest.near=m; forest.nearCtr=null; forest.nearU.value.set(0,0,0); groups.forest.add(m); hero.castDirty=true;
 }
 function nearForest(cx,cy){ // move the trees within NEAR_R of the camera from the far mesh into the detailed one
   const F=forest.mesh, N=forest.near; if (!F || !N) return;
@@ -1955,6 +2011,14 @@ void main(){ vP=position; vN=normal; vec3 c=uCam-position; float d=length(c); vD
   gl_Position=projectionMatrix*modelViewMatrix*vec4(p,1.0); }`;
 const HERO_COMMON=`uniform vec3 uCam; uniform vec3 uSun; uniform vec3 uBox; uniform vec2 uWind; uniform float uK; uniform float uSpark;
 uniform sampler2D uMask; uniform sampler2D uAux; varying vec3 vP; varying vec3 vN; varying float vD;
+uniform sampler2D uShadow; uniform mat4 uShadowM; uniform float uShadowK; uniform float uShTexel; uniform sampler2D uWell;
+float shadowAt(vec3 p){ // soft 3x3 lookup in the sun's depth map of trees, skiers, lifts and rocks
+  if (uShadowK<=0.0) return 0.0;
+  vec4 s=uShadowM*vec4(p,1.0); vec3 q=s.xyz/s.w*0.5+0.5;
+  float e=smoothstep(0.0,0.05,q.x)*smoothstep(1.0,0.95,q.x)*smoothstep(0.0,0.05,q.y)*smoothstep(1.0,0.95,q.y); if (e<=0.0) return 0.0;
+  float sh=0.0; for (int i=0;i<4;i++) for (int j=0;j<4;j++) sh+=step(texture2D(uShadow,q.xy+(vec2(float(i),float(j))-1.5)*uShTexel*0.9).r,q.z-0.0003);
+  return sh/16.0*e;
+}
 float h12(vec2 p){ vec3 q=fract(vec3(p.xyx)*0.1031); q+=dot(q,q.yzx+33.33); return fract((q.x+q.y)*q.z); }
 float vn(vec2 p){ vec2 i=floor(p), f=fract(p); f=f*f*(3.0-2.0*f);
   return mix(mix(h12(i),h12(i+vec2(1,0)),f.x),mix(h12(i+vec2(0,1)),h12(i+vec2(1,1)),f.x),f.y); }
@@ -1965,6 +2029,7 @@ float H(vec2 p,float fp,float snow,float groom,vec2 gd,float rock){
   vec2 q=vec2(dot(p,uWind),dot(p,vec2(-uWind.y,uWind.x)));
   float rp=vn(vec2(q.x/1.05,q.y/6.5)+7.7); rp=1.0-abs(rp*2.0-1.0);
   hs+=0.06*rp*rp*smoothstep(0.3,0.8,vn(p/13.0+9.2))*fw(1.05,fp)*(1.0-groom)+0.012*vn(p/0.28)*fw(0.28,fp);
+  hs-=0.55*texture2D(uWell,(p-uBox.xy)/uBox.z).r; // tree wells: hollows around the trunks
   float a=dot(p,vec2(-gd.y,gd.x));
   hs+=groom*(0.016*sin(a*19.04)*fw(0.33,fp)+0.03*smoothstep(0.42,0.5,abs(fract(a/4.8)-0.5)));
   float hg=0.10*vn(p/1.6)+0.035*vn(p/0.45)*fw(0.45,fp);
@@ -1986,9 +2051,13 @@ void main(){
   r*=1.0+rock*(h0-0.6)*0.55; // rock: recesses darker, ledges catch light
   vec3 col=vec3(0.5*r);
   col*=mix(vec3(1.0),mix(vec3(0.93,0.98,1.07),vec3(1.0),clamp(r,0.0,1.0)),snow*(1.0-rock)); // snow shade goes blue
+  col*=1.0-0.22*texture2D(uWell,uv).r*snow;
   float k=uK*(1.0-smoothstep(380.0,950.0,vD));
   k*=smoothstep(0.0,0.06,uv.x)*smoothstep(0.0,0.06,uv.y)*smoothstep(1.0,0.94,uv.x)*smoothstep(1.0,0.94,uv.y);
-  gl_FragColor=vec4(clamp(mix(vec3(0.5),col,k),0.2,0.85),1.0);
+  vec3 o=mix(vec3(0.5),col,k);
+  float sh=shadowAt(vP)*uShadowK*(1.0-smoothstep(480.0,740.0,vD));
+  o*=mix(vec3(1.0),amb/(max(dot(Np,uSun),0.0)+amb)*vec3(0.9,0.97,1.1),sh); // in shadow only the blue skylight is left
+  gl_FragColor=vec4(clamp(o,0.12,0.85),1.0);
 }`;
 const HERO_SPARK_FS=HERO_COMMON+`
 void main(){
@@ -2001,14 +2070,21 @@ void main(){
   vec2 r2=vec2(h12(c+17.3),h12(c+41.1))-0.5;
   vec2 fc=fract(vP.xy/cs)-0.5-r2*0.5; float dot_=smoothstep(0.2,0.04,length(fc)/max(1.0,fp/cs*0.8));
   vec3 gn=normalize(N+vec3(r2*1.4,0.0)), V=normalize(uCam-vP), Hh=normalize(uSun+V);
-  float s=pow(max(dot(gn,Hh),0.0),180.0)*dot_*fade*3.5;
+  float s=pow(max(dot(gn,Hh),0.0),180.0)*dot_*fade*3.5*(1.0-shadowAt(vP)*uShadowK);
   gl_FragColor=vec4(vec3(1.0,0.97,0.92)*s,1.0);
 }`;
 function heroInit(){
   const mk=()=>{ const c=document.createElement('canvas'); c.width=c.height=HERO_TEX; const t=new THREE.CanvasTexture(c); t.colorSpace=THREE.NoColorSpace; t.generateMipmaps=false; t.minFilter=THREE.LinearFilter; return t; };
-  hero.mask=mk(); hero.aux=mk();
+  hero.mask=mk(); hero.aux=mk(); hero.well=mk();
   hero.U={uCam:{value:new THREE.Vector3()}, uSun:{value:new THREE.Vector3(0,0,1)}, uBox:{value:new THREE.Vector3()}, uWind:{value:new THREE.Vector2(0.8,0.6)},
-    uK:{value:1}, uSpark:{value:1}, uLift:{value:3.5}, uMask:{value:hero.mask}, uAux:{value:hero.aux}};
+    uK:{value:1}, uSpark:{value:1}, uLift:{value:3.5}, uMask:{value:hero.mask}, uAux:{value:hero.aux},
+    uShadow:{value:null}, uShadowM:{value:new THREE.Matrix4()}, uShadowK:{value:0}, uShTexel:{value:1/2048}, uWell:{value:hero.well}};
+  { const d=new THREE.DataTexture(new Uint8Array([255,255,255,255]),1,1); d.needsUpdate=true; hero.U.uShadow.value=d; }
+  if (HQ){ const SZ=2048; hero.rt=new THREE.WebGLRenderTarget(SZ,SZ,{depthBuffer:true});
+    hero.rt.depthTexture=new THREE.DepthTexture(SZ,SZ); hero.rt.depthTexture.type=THREE.UnsignedIntType;
+    hero.U.uShadow.value=hero.rt.depthTexture; hero.U.uShTexel.value=1/SZ;
+    hero.sc=new THREE.OrthographicCamera(-SHADOW_R,SHADOW_R,SHADOW_R,-SHADOW_R,50,9000);
+    hero.depthMat=new THREE.MeshBasicMaterial({colorWrite:false}); }
   const blend={blending:THREE.CustomBlending, blendEquation:THREE.AddEquation, blendSrcAlpha:THREE.ZeroFactor, blendDstAlpha:THREE.OneFactor, depthWrite:false, depthTest:true};
   const detail=new THREE.ShaderMaterial({uniforms:hero.U, vertexShader:HERO_VS, fragmentShader:HERO_FS, ...blend, blendSrc:THREE.DstColorFactor, blendDst:THREE.SrcColorFactor});
   const spark=new THREE.ShaderMaterial({uniforms:hero.U, vertexShader:HERO_VS, fragmentShader:HERO_SPARK_FS, ...blend, blendSrc:THREE.OneFactor, blendDst:THREE.OneFactor});
@@ -2057,7 +2133,7 @@ function heroStep(budget){ // drape the next patch on Mapbox's rendered terrain,
   hero.geo.attributes.position.array.set(J.pos); hero.geo.attributes.position.needsUpdate=true; hero.geo.computeVertexNormals();
   hero.ctr=[J.cx,J.cy]; hero.U.uBox.value.set(J.cx-HERO_P/2,J.cy-HERO_P/2,HERO_P);
   hero.retry=J.miss>N*2?performance.now()+1500:0; hero.job=null;
-  heroMask(); heroAux(); hero.maskDirty=false;
+  heroMask(); heroAux(); hero.maskDirty=false; heroCasters();
 }
 window.mapDetail=on=>{ hero.on=!!on; map.triggerRepaint(); }; // console switch for before/after comparisons
 hero.reset=()=>{ hero.ctr=null; hero.job=null; forest.nearCtr=null; };
@@ -2074,14 +2150,76 @@ hero.frame=function(){
   const ll=toLL(cx,cy), agl=cz-ground(ll.lng,ll.lat), show=agl<2600 && map.getZoom()>12.8 && snow.view==='photo';
   hero.mesh.visible=hero.spark.visible=show && !!hero.ctr; if (!show) return;
   const b=map.getBearing()*Math.PI/180, ahead=Math.min(520,Math.max(120,agl*1.3)), tx=cx+Math.sin(b)*ahead, ty=cy+Math.cos(b)*ahead;
+  { const fd=Math.min(SHADOW_R*0.55,Math.max(150,agl*1.2)), fx_=cx+Math.sin(b)*fd, fy_=cy+Math.cos(b)*fd, fl=toLL(fx_,fy_); hero.focus=[fx_,fy_,ground(fl.lng,fl.lat)]; }
   if (!hero.job && (!hero.ctr || Math.hypot(tx-hero.ctr[0],ty-hero.ctr[1])>240 || (hero.retry && performance.now()>hero.retry)))
     hero.job={cx:tx, cy:ty, j:0, miss:0, pos:new Float32Array((HERO_N+1)**2*3)};
   if (hero.job) heroStep(hero.ctr?3:40);
+  if (hero.castDirty && hero.ctr && !hero.job) heroCasters();
   if (hero.maskDirty && hero.ctr && performance.now()-hero.maskT>150){ heroMask(); hero.maskDirty=false; hero.maskT=performance.now(); }
   const U=hero.U; U.uCam.value.set(cx,cy,cz); U.uSun.value.copy(sun.position).normalize();
   U.uK.value={day:1,dawn:0.85,dusk:0.8,night:0.35}[fx.light]??1; U.uSpark.value={day:1,dawn:0.7,dusk:0.55,night:0}[fx.light]??0;
   U.uLift.value=2.5*fx.ex;
 };
+
+// ---- sun shadows: trees, skiers, lifts and rocks are drawn into a depth map from the sun, and the ground layer
+// darkens wherever they block it, down to the blue skylight. Desktop only. Tree wells come from the same tree list.
+const SF_MAX=40000, SHADOW_R=650;
+function shadowFirGeometry(){ // two stacked cones are plenty for a soft shadow
+  const gs=[[5.0,10,4],[3.3,10,12],[1.4,5,19.5]].map(([r,h,z0])=>{ const c=new THREE.ConeGeometry(r,h,6,1,false); c.rotateX(Math.PI/2); c.translate(0,0,z0+h/2); return c; });
+  const pos=[]; for (const g of gs){ const P=g.toNonIndexed().attributes.position.array; for (let i=0;i<P.length;i++) pos.push(P[i]); }
+  const g=new THREE.BufferGeometry(); g.setAttribute('position',new THREE.Float32BufferAttribute(pos,3)); return g;
+}
+function heroCasters(){
+  hero.castDirty=false; const F=forest.mesh; if (!F || !hero.ctr || !hero.well) return;
+  const [cx,cy]=hero.ctr, half=HERO_P/2+200, A=F.instanceMatrix.array, n=F.count;
+  const c=hero.well.image, g=c.getContext('2d'), k=c.width/HERO_P, x0=cx-HERO_P/2, y1=cy+HERO_P/2;
+  g.setTransform(1,0,0,1,0,0); g.globalCompositeOperation='source-over'; g.fillStyle='#000'; g.fillRect(0,0,c.width,c.height); g.globalCompositeOperation='lighter';
+  const dot=hero.dot||(hero.dot=(()=>{ const d=document.createElement('canvas'); d.width=d.height=32; const q=d.getContext('2d'), gr=q.createRadialGradient(16,16,0,16,16,16);
+    gr.addColorStop(0,'rgba(255,255,255,0.85)'); gr.addColorStop(0.55,'rgba(255,255,255,0.4)'); gr.addColorStop(1,'rgba(255,255,255,0)'); q.fillStyle=gr; q.fillRect(0,0,32,32); return d; })());
+  if (hero.rt && !hero.sf){ hero.sf=new THREE.InstancedMesh(shadowFirGeometry(),hero.depthMat,SF_MAX); hero.sf.count=0; hero.sf.frustumCulled=false; hero.sf.visible=false; scene.add(hero.sf); }
+  const B=hero.sf?hero.sf.instanceMatrix.array:null; let m=0;
+  for (let i=0;i<n;i++){ const o=i*16; if (A[o]===0 && A[o+1]===0) continue; const x=A[o+12], y=A[o+13];
+    if (Math.abs(x-cx)>half || Math.abs(y-cy)>half) continue;
+    const r=2.4*Math.hypot(A[o+8],A[o+9],A[o+10])*k; g.drawImage(dot,(x-x0)*k-r,(y1-y)*k-r,2*r,2*r);
+    if (B && m<SF_MAX){ B.set(A.subarray(o,o+16),m*16); m++; } }
+  if (hero.sf){ hero.sf.count=m; hero.sf.instanceMatrix.needsUpdate=true; }
+  g.globalCompositeOperation='source-over'; hero.well.needsUpdate=true;
+}
+function heroShadow(r,gl){
+  if (!hero.U) return;
+  const K=(hero.rt && hero.mesh.visible && hero.focus)?({day:1,dawn:0.85,dusk:0.85,night:0}[fx.light]??0):0;
+  hero.U.uShadowK.value=K; if (!K) return;
+  const sd=hero.U.uSun.value, C=hero.sc, f=hero.focus;
+  C.position.set(f[0]+sd.x*4500,f[1]+sd.y*4500,f[2]+sd.z*4500); C.up.set(0,0,1); C.lookAt(f[0],f[1],f[2]); C.updateMatrixWorld();
+  hero.U.uShadowM.value.multiplyMatrices(C.projectionMatrix,C.matrixWorldInverse);
+  const fb=gl.getParameter(gl.FRAMEBUFFER_BINDING), vp=gl.getParameter(gl.VIEWPORT);
+  const hide=[groups.clouds,groups.forest,groups.moguls,hero.mesh,hero.spark,spray.mesh].filter(Boolean), was=hide.map(o=>o.visible);
+  hide.forEach(o=>o.visible=false); if (hero.sf) hero.sf.visible=fx.on.forest;
+  r.setRenderTarget(hero.rt); r.state.buffers.depth.setMask(true); r.clear(false,true,false); scene.overrideMaterial=hero.depthMat; r.render(scene,C);
+  scene.overrideMaterial=null; if (hero.sf) hero.sf.visible=false; hide.forEach((o,i)=>o.visible=was[i]);
+  r.setRenderTarget(null); gl.bindFramebuffer(gl.FRAMEBUFFER,fb); gl.viewport(vp[0],vp[1],vp[2],vp[3]); r.resetState();
+}
+
+// ---------- realistic look ----------
+// Hides the map graphics (run & lift lines, labels, markers, webcam cones), shows the groomed runs as faint strips
+// of corduroy instead, keeps skiers true to size, and adds a gentle film grade + vignette. ?real starts in it.
+const REAL_HIDE=['run-areas','run-glow','run-case','run-line','run-stripe','run-arrows','run-names','lift-names','lift-ends','lift-shadow','lift-line','cam-cone','cam-cone-edge','road-label','road-mark'];
+function setReal(on){
+  fx.real=!!on; document.documentElement.classList.toggle('real',fx.real);
+  const t=document.getElementById('realTog'); if (t) t.checked=fx.real;
+  if (!document.getElementById('vig')){ const v=document.createElement('div'); v.id='vig'; map.getCanvasContainer().after(v); }
+  if (!map.getLayer('run-groom')) map.addLayer({id:'run-groom',type:'line',source:'runs',slot:'middle',
+    filter:['all',['==',['geometry-type'],'LineString'],['!',['in','mogul',['get','grooming']]],['!',['in','backcountry',['get','grooming']]],
+      ['any',['in','classic',['get','grooming']],['in',['get','diff'],['literal',['novice','easy','intermediate']]]]],
+    layout:{'line-join':'round','line-cap':'round',visibility:'none'},
+    paint:{'line-color':'#f6f9ff','line-opacity':0.25,'line-emissive-strength':0.3,
+      'line-width':['interpolate',['exponential',2],['zoom'],12,0.8,18,48],'line-blur':['interpolate',['exponential',2],['zoom'],12,1,18,16]}});
+  map.setLayoutProperty('run-groom','visibility',fx.real?'visible':'none');
+  if (fx.real){ for (const id of REAL_HIDE) map.getLayer(id)&&map.setLayoutProperty(id,'visibility','none'); if (typeof closeCam==='function') closeCam(); if (typeof clearSel==='function') clearSel(); }
+  else { for (const l of ['runs','runnames','lifts','cams','town']){ const c=document.querySelector('[data-l='+l+']'); if (c && c.onchange) c.onchange(); } applyVis(); }
+  map.triggerRepaint();
+}
+window.setReal=setReal;
 
 // ---------- local metric frame: x east, y north, z up (metres) ----------
 let O, S;
@@ -2537,7 +2675,7 @@ function hideRider(i){ for (const m of Object.values(rider)) m.setMatrixAt(i,ZER
 function animate(dt){
   const t=(fx.t+=dt*fx.speed), z=map.getZoom();
   // at wide zooms, enlarge small objects so motion stays readable; 1:1 when zoomed in close
-  const k=follow.fp?1:Math.min(7,Math.max(1,2**(16.2-z)));
+  const k=(follow.fp||fx.real)?1:Math.min(7,Math.max(1,2**(16.2-z)));
   if (fx.on.lifts && lifts.length){
     const idx={chair:0,gondola:0,tram:0};
     for (const l of lifts){
@@ -3046,9 +3184,10 @@ const LIGHTS={
 function setLight(name){
   const L=LIGHTS[name]; fx.light=name;
   hemi.intensity=L.hemi; hemi.color.setHex(L.sky); sun.intensity=L.sun; sun.color.setHex(L.sunCol);
-  if (name==='day') // same low winter sun the snow shading was baked with
-    sun.position.set(Math.sin(SUN_AZ)*Math.cos(SUN_ALT), Math.cos(SUN_AZ)*Math.cos(SUN_ALT), Math.sin(SUN_ALT));
-  else sun.position.set(name==='dawn'?1:name==='dusk'?-1:-0.5, -0.6, 0.35);
+  { const S_=SUNS[name]; // the same sun the snow lighting was computed with
+    if (S_){ const az=S_[0]*Math.PI/180, al=S_[1]*Math.PI/180; sun.position.set(Math.sin(az)*Math.cos(al), Math.cos(az)*Math.cos(al), Math.sin(al)); }
+    else sun.position.set(-0.5,-0.6,0.35); }
+  relight(name);
   clouds.forEach(c=>c.material.color.setHex(L.cloud)); if (spray.mesh) spray.mesh.material.color.setHex(L.cloud);
   if (towerLights) towerLights.visible=L.lights && fx.on.lifts;
   mat.cabin.emissive.setHex(0xff3040).multiplyScalar(L.em*2); mat.tram.emissive.setHex(0xfff2d0).multiplyScalar(L.em*2.5);
@@ -3073,9 +3212,9 @@ const layer={
       const cv=map.getCanvas(), z=map.getZoom(), u=liftLineMat.uniforms;
       u.res.value.set(cv.width,cv.height);
       u.width.value=(z<14?3.2:z<16?3.2-(z-14)*0.8:1.6)*devicePixelRatio;
-      u.opacity.value=z<15.5?1:Math.max(0.55,1-(z-15.5)*0.3);
+      u.opacity.value=z<15.5?1:Math.max(0.55,1-(z-15.5)*0.3); if (fx.real) u.opacity.value=0; // Realistic: cables and chairs only
     }
-    hero.frame();
+    hero.frame(); heroShadow(this.r,gl);
     camera.projectionMatrix=new THREE.Matrix4().fromArray(matrix).multiply(fx.L);
     this.r.resetState(); this.r.render(scene,camera);
     if (fx.speed>0) map.triggerRepaint();
@@ -3124,6 +3263,8 @@ async function init(){
   fx.ready=true; fx.last=performance.now(); map.triggerRepaint();
   wireEggs();
   wireFollow();
+  document.getElementById('realTog')?.addEventListener('change',e=>setReal(e.target.checked));
+  if (/[?&]real\b/.test(location.search)) setReal(true);
 
   document.querySelectorAll('[data-fx]').forEach(inp=>inp.addEventListener('change',()=>{ fx.on[inp.dataset.fx]=inp.checked; applyVis(); }));
   document.getElementById('fxs').addEventListener('input',e=>{ fx.speed=+e.target.value; document.getElementById('fxsv').textContent=fx.speed+'×'; fx.last=performance.now(); map.triggerRepaint(); });
@@ -3280,7 +3421,9 @@ if (DIRECTOR) (function(){
   // ---------- compositing: map + clouds + overlay + attribution into a fixed-size frame ----------
   function composite(c,w,h,rect){
     const g=c.getContext('2d'), [fx0,fy0,fw,fh]=rect, mc=map.getCanvas(), k=mc.width/ov.width;
-    g.drawImage(mc,fx0*k,fy0*k,fw*k,fh*k,0,0,w,h);
+    const real=document.documentElement.classList.contains('real'); if (real) g.filter='contrast(1.07) saturate(1.12) brightness(1.01)';
+    g.drawImage(mc,fx0*k,fy0*k,fw*k,fh*k,0,0,w,h); g.filter='none';
+    if (real){ const vg=g.createRadialGradient(w/2,h*0.45,Math.min(w,h)*0.4,w/2,h*0.45,Math.hypot(w,h)*0.62); vg.addColorStop(0,'rgba(0,0,0,0)'); vg.addColorStop(1,'rgba(8,14,28,.32)'); g.fillStyle=vg; g.fillRect(0,0,w,h); }
     if (Intro.on && Intro.cv){ const ki=Intro.cv.width/ov.width; g.drawImage(Intro.cv,fx0*ki,fy0*ki,fw*ki,fh*ki,0,0,w,h); }
     g.drawImage(ov,fx0,fy0,fw,fh,0,0,w,h);
     const s=w/1920; g.font=`500 ${15*s}px "Helvetica Neue",Arial,sans-serif`; g.fillStyle='rgba(255,255,255,.72)'; g.textBaseline='bottom';
