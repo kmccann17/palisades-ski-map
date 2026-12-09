@@ -1429,7 +1429,7 @@ function recomposite(){
     for (const b of snow.blocks) comp.draw(b,snow.depth);
     for (const b of snow.blocks) map.getSource(b.sid)?.play();
     clearTimeout(pauseT); pauseT=setTimeout(()=>snow.blocks.forEach(b=>map.getSource(b.sid)?.pause()),250);
-    updateForestSnow(); updateRockSnow(); updateMogulSnow(); map.triggerRepaint();
+    updateForestSnow(); updateRockSnow(); updateMogulSnow(); hero.maskDirty=true; map.triggerRepaint();
   });
 }
 // ---- live snow depth ----------------------------------------------------------------------------------------
@@ -1490,12 +1490,12 @@ function setDepth(D){
 const SNOW_GLOW={day:0.75, dawn:0.35, dusk:0.3, night:0};
 function applySnowLight(){ for (const b of snow.blocks) map.getLayer(b.sid)&&map.setPaintProperty(b.sid,'raster-emissive-strength',SNOW_GLOW[fx.light]); }
 const snowVisible=()=>snow.on && snow.view==='photo';
-function applySnow(){ for (const b of snow.blocks) map.getLayer(b.sid)&&map.setLayoutProperty(b.sid,'visibility',snowVisible()?'visible':'none'); if (forest.mesh) applyVis(); }
+function applySnow(){ hero.maskDirty=true; for (const b of snow.blocks) map.getLayer(b.sid)&&map.setLayoutProperty(b.sid,'visibility',snowVisible()?'visible':'none'); if (forest.mesh) applyVis(); }
 
 // ---------- 3D snowy conifer forest ----------
 // One shared low-poly fir (three tiers); vertex colours blend needle green → snow on upward-facing
 // branches, re-tinted live from the depth slider. Instances sit on the DEM at the sampled canopy points.
-const forest={mesh:null, geo:null, frost:null, deepU:{value:0}};
+const forest={mesh:null, geo:null, frost:null, deepU:{value:0}, near:null, nearGeo:null, nearFrost:null, nearAO:null, nearU:{value:new THREE.Vector3(0,0,0)}, nearCtr:null};
 function firGeometry(){
   const parts=[[5.2,9,4.5],[4.0,8,9.5],[2.6,7,14.5],[1.2,4.5,18.5]]; // radius, height, base z (for an 20 m tree)
   const pos=[], nor=[], frost=[];
@@ -1737,12 +1737,15 @@ function buildRocks(){
 
 function updateForestSnow(){
   if (!forest.geo) return;
-  const D=snow.depth, load=D<=0?0:0.25+0.7*smooth(0,100,D), col=forest.geo.attributes.color.array;
+  const D=snow.depth, load=D<=0?0:0.25+0.7*smooth(0,100,D);
   const needle=[0.10,0.20,0.13], snowC=[0.93,0.96,1.0], bark=[0.22,0.16,0.12];
   const E=deepOf(D); forest.deepU.value=E;
-  forest.frost.forEach((f,i)=>{ const c= f<0?bark : needle.map((n,k)=>{ const v=n+(snowC[k]-n)*Math.min(1,f*load*1.25); return v+(snowC[k]-v)*E*0.85; });
-    col[i*3]=c[0]; col[i*3+1]=c[1]; col[i*3+2]=c[2]; });
-  forest.geo.attributes.color.needsUpdate=true;
+  const tint=(geo,frost,ao)=>{ const col=geo.attributes.color.array;
+    frost.forEach((f,i)=>{ const o=ao?ao[i]:1, c= f<0?bark : needle.map((n,k)=>{ const v=n+(snowC[k]-n)*Math.min(1,f*load*1.25); return v+(snowC[k]-v)*E*0.85; });
+      col[i*3]=c[0]*o; col[i*3+1]=c[1]*o; col[i*3+2]=c[2]*o; });
+    geo.attributes.color.needsUpdate=true; };
+  tint(forest.geo,forest.frost);
+  if (forest.nearGeo) tint(forest.nearGeo,forest.nearFrost,forest.nearAO);
 }
 // Spatial hash of buildings / lots / roads so no fir grows on a roof or in the middle of a road
 // (dark roofs and asphalt look like canopy in the satellite photo).
@@ -1855,9 +1858,9 @@ function buildForest(){
   const t=snow.trees, n=Math.min(170000,t.length/3), stride=(t.length/3)/n;
   const mat=new THREE.MeshLambertMaterial({vertexColors:true});
   // deep snow: sink each fir into the snowpack and fatten its plastered branches (uDeep 0→1 past a typical year)
-  mat.onBeforeCompile=sh=>{ sh.uniforms.uDeep=forest.deepU;
-    sh.vertexShader=sh.vertexShader.replace('void main() {','uniform float uDeep;\nvoid main() {')
-      .replace('#include <begin_vertex>','#include <begin_vertex>\n  transformed.xy*=1.0+uDeep*0.3*smoothstep(4.0,7.0,transformed.z);\n  transformed.z-=uDeep*4.5;'); };
+  mat.onBeforeCompile=sh=>{ sh.uniforms.uDeep=forest.deepU; sh.uniforms.uNear=forest.nearU;
+    sh.vertexShader=sh.vertexShader.replace('void main() {','uniform float uDeep; uniform vec3 uNear;\nvoid main() {')
+      .replace('#include <begin_vertex>','#include <begin_vertex>\n  transformed.xy*=1.0+uDeep*0.3*smoothstep(4.0,7.0,transformed.z);\n  transformed.z-=uDeep*4.5;\n  if (distance(instanceMatrix[3].xy,uNear.xy)<uNear.z) transformed=vec3(0.0);'); };
   const mesh=new THREE.InstancedMesh(forest.geo,mat,n);
   const M=new THREE.Matrix4(), q=new THREE.Quaternion(), Z=new THREE.Vector3(0,0,1), V=new THREE.Vector3(), S=new THREE.Vector3(), C=new THREE.Color();
   const z15=2**15;
@@ -1870,10 +1873,215 @@ function buildForest(){
     { const key=Math.floor(x/TREE_CELL)*100003+Math.floor(y/TREE_CELL); (treeHash.get(key)||treeHash.set(key,[]).get(key)).push(x,y,rad); }
     q.setFromAxisAngle(Z,Math.random()*6.28); V.set(x,y,ground(lon,lat)-0.8); S.set(h*(0.85+Math.random()*0.3),h*(0.85+Math.random()*0.3),h);
     M.compose(V,q,S); mesh.setMatrixAt(k,M);
-    mesh.setColorAt(k,C.setRGB(0.85+Math.random()*0.3,0.85+Math.random()*0.3,0.85+Math.random()*0.25));
+    { const b=0.82+Math.random()*0.32, w=Math.random(); mesh.setColorAt(k,C.setRGB(b*(0.92+0.14*w),b*(1.02+0.06*Math.random()),b*(0.94-0.08*w))); }
   }
-  mesh.frustumCulled=false; forest.mesh=mesh; groups.forest.add(mesh); applyVis();
+  mesh.frustumCulled=false; forest.mesh=mesh; groups.forest.add(mesh);
+  buildNearForest(); applyVis();
 }
+
+// ---------- close-up realism: detailed near firs + "hero ground" ----------
+const HQ=!matchMedia('(pointer:coarse)').matches; // phones & tablets get a lighter version
+const NEAR_R=HQ?380:230, NEAR_MAX=HQ?7000:2500;
+// A fuller fir for the trees around the camera: a dozen drooping whorls of branches with ragged tips, snow loading the
+// upper faces, dark undersides and a visible trunk. Same envelope as the far fir so the swap at NEAR_R doesn't pop.
+function firDetailGeometry(){
+  let seed=7; const rnd=()=>{ seed=(seed*16807)%2147483647; return seed/2147483647; };
+  const pos=[], nor=[], frost=[], ao=[];
+  const nrm=v=>{ const l=Math.hypot(v[0],v[1],v[2])||1; return [v[0]/l,v[1]/l,v[2]/l]; };
+  const soft=(p,up)=>{ const rx=p[0], ry=p[1], h=Math.hypot(rx,ry)||1; return nrm(up>0?[rx/h*0.55,ry/h*0.55,0.85]:[rx/h*0.6,ry/h*0.6,-0.45]); };
+  const tri=(a,b,c,up,u,oa,ob,oc)=>{
+    const e1=[b[0]-a[0],b[1]-a[1],b[2]-a[2]], e2=[c[0]-a[0],c[1]-a[1],c[2]-a[2]];
+    let fn=nrm([e1[1]*e2[2]-e1[2]*e2[1], e1[2]*e2[0]-e1[0]*e2[2], e1[0]*e2[1]-e1[1]*e2[0]]);
+    if ((fn[2]>0)!==(up>0)){ const t=b; b=c; c=t; const to=ob; ob=oc; oc=to; fn=[-fn[0],-fn[1],-fn[2]]; }
+    const fr=up>0?Math.min(1,Math.max(0,(fn[2]-0.5)/0.4))*(0.35+0.4*u):0;
+    for (const [p,o] of [[a,oa],[b,ob],[c,oc]]){ const sn=soft(p,up), n=nrm([sn[0]*0.65+fn[0]*0.35, sn[1]*0.65+fn[1]*0.35, sn[2]*0.65+fn[2]*0.35]);
+      pos.push(p[0],p[1],p[2]); nor.push(n[0],n[1],n[2]); frost.push(fr*(0.75+0.25*o)); ao.push(up>0?o:0.42); }
+  };
+  const W=12;
+  for (let w=0;w<W;w++){
+    const u=w/(W-1), z=4+u*17.2, r=5.4*(1-u)+0.75*u, th=0.7+1.5*(1-u), nb=Math.max(5,Math.round(10-5*u)), off=w*2.39996;
+    const C=[0,0,z+th], U=[0,0,z+th*0.3], notch=[];
+    for (let b=0;b<nb;b++){ const a=off+(b+0.5)/nb*6.2832, rr=r*(0.38+0.12*rnd()); notch.push([rr*Math.cos(a),rr*Math.sin(a),z+th*0.5]); }
+    for (let b=0;b<nb;b++){
+      const a=off+b/nb*6.2832+(rnd()-0.5)*0.25, rr=r*(0.82+0.3*rnd()), droop=rr*(0.16+0.12*rnd());
+      const T=[rr*Math.cos(a),rr*Math.sin(a),z-droop], M=[0.58*rr*Math.cos(a),0.58*rr*Math.sin(a),z+th*0.55-droop*0.25];
+      const L=notch[(b-1+nb)%nb], R=notch[b];
+      tri(C,L,M,1,u,0.72,0.66,0.9); tri(M,L,T,1,u,0.9,0.66,1); tri(C,M,R,1,u,0.72,0.9,0.66); tri(M,T,R,1,u,0.9,1,0.66);
+      tri(U,T,L,-1,u,0.4,0.4,0.4); tri(U,R,T,-1,u,0.4,0.4,0.4);
+    }
+  }
+  { const tip=[0,0,23.6], b0=[0,0,20.8]; for (let b=0;b<5;b++){ const a0=b/5*6.2832, a1=(b+1)/5*6.2832, p0=[0.55*Math.cos(a0),0.55*Math.sin(a0),b0[2]], p1=[0.55*Math.cos(a1),0.55*Math.sin(a1),b0[2]]; tri(tip,p0,p1,1,1,0.9,0.8,0.8); } }
+  const trunk=new THREE.CylinderGeometry(0.28,0.45,9,6,1,true).toNonIndexed(); trunk.rotateX(Math.PI/2); trunk.translate(0,0,4.5);
+  const TP=trunk.attributes.position.array, TN=trunk.attributes.normal.array;
+  for (let i=0;i<TP.length;i+=3){ pos.push(TP[i],TP[i+1],TP[i+2]); nor.push(TN[i],TN[i+1],TN[i+2]); frost.push(-1); ao.push(0.75); }
+  const g=new THREE.BufferGeometry();
+  g.setAttribute('position',new THREE.Float32BufferAttribute(pos,3));
+  g.setAttribute('normal',new THREE.Float32BufferAttribute(nor,3));
+  g.setAttribute('color',new THREE.Float32BufferAttribute(new Float32Array(pos.length),3));
+  forest.nearFrost=frost; forest.nearAO=ao; return g;
+}
+function buildNearForest(){
+  if (!forest.mesh) return;
+  forest.nearGeo=forest.nearGeo||firDetailGeometry(); updateForestSnow();
+  const mat=new THREE.MeshLambertMaterial({vertexColors:true});
+  mat.onBeforeCompile=sh=>{ sh.uniforms.uDeep=forest.deepU;
+    sh.vertexShader=sh.vertexShader.replace('void main() {','uniform float uDeep;\nvoid main() {')
+      .replace('#include <begin_vertex>','#include <begin_vertex>\n  transformed.xy*=1.0+uDeep*0.3*smoothstep(4.0,7.0,transformed.z);\n  transformed.z-=uDeep*4.5;'); };
+  const m=new THREE.InstancedMesh(forest.nearGeo,mat,NEAR_MAX); m.count=0; m.frustumCulled=false;
+  m.setColorAt(0,new THREE.Color(1,1,1)); m.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+  forest.near=m; forest.nearCtr=null; forest.nearU.value.set(0,0,0); groups.forest.add(m);
+}
+function nearForest(cx,cy){ // move the trees within NEAR_R of the camera from the far mesh into the detailed one
+  const F=forest.mesh, N=forest.near; if (!F || !N) return;
+  const A=F.instanceMatrix.array, Ci=F.instanceColor?.array, n=F.count, hit=[];
+  for (let k=0;k<n;k++){ const o=k*16; if (A[o]===0 && A[o+1]===0) continue; const dx=A[o+12]-cx, dy=A[o+13]-cy, d=dx*dx+dy*dy; if (d<NEAR_R*NEAR_R) hit.push([d,k]); }
+  let R=NEAR_R; if (hit.length>NEAR_MAX){ hit.sort((a,b)=>a[0]-b[0]); R=Math.sqrt(hit[NEAR_MAX][0]); hit.length=NEAR_MAX; while (hit.length && hit.at(-1)[0]>=R*R) hit.pop(); }
+  const B=N.instanceMatrix.array, D=N.instanceColor.array;
+  hit.forEach(([,k],i)=>{ for (let j=0;j<16;j++) B[i*16+j]=A[k*16+j]; if (Ci) for (let j=0;j<3;j++) D[i*3+j]=Ci[k*3+j]; });
+  N.count=hit.length; N.instanceMatrix.needsUpdate=true; N.instanceColor.needsUpdate=true;
+  forest.nearU.value.set(cx,cy,R); forest.nearCtr=[cx,cy];
+}
+
+// The satellite-based snow holds ~2 m per pixel, which goes soft once the camera is near a slope. Around the camera a
+// mesh draped on Mapbox's own terrain adds what the photo can't: drifts and wind ripples, corduroy on the groomed runs,
+// layered rock on the steep faces, lit by the same sun, and glints in the snow. It multiplies into what Mapbox already
+// drew (2*src*dst, so 0.5 changes nothing) and fades out with distance, so the wide views are untouched.
+// Add ?nodetail to the URL to compare without it.
+const HERO_P=1600, HERO_N=HQ?200:120, HERO_TEX=HQ?1024:512;
+const hero={on:!/[?&]nodetail\b/.test(location.search), mesh:null, spark:null, geo:null, ctr:null, job:null, mask:null, aux:null, maskDirty:true, maskT:0, retry:0, U:null};
+const HERO_VS=`uniform vec3 uCam; uniform float uLift; varying vec3 vP; varying vec3 vN; varying float vD;
+void main(){ vP=position; vN=normal; vec3 c=uCam-position; float d=length(c); vD=d;
+  vec3 p=position+c/max(d,1.0)*min(d*0.5,uLift+d*0.006); // pulled toward the camera: wins the depth test, same pixel
+  gl_Position=projectionMatrix*modelViewMatrix*vec4(p,1.0); }`;
+const HERO_COMMON=`uniform vec3 uCam; uniform vec3 uSun; uniform vec3 uBox; uniform vec2 uWind; uniform float uK; uniform float uSpark;
+uniform sampler2D uMask; uniform sampler2D uAux; varying vec3 vP; varying vec3 vN; varying float vD;
+float h12(vec2 p){ vec3 q=fract(vec3(p.xyx)*0.1031); q+=dot(q,q.yzx+33.33); return fract((q.x+q.y)*q.z); }
+float vn(vec2 p){ vec2 i=floor(p), f=fract(p); f=f*f*(3.0-2.0*f);
+  return mix(mix(h12(i),h12(i+vec2(1,0)),f.x),mix(h12(i+vec2(0,1)),h12(i+vec2(1,1)),f.x),f.y); }
+float fw(float lam,float fp){ return 1.0-smoothstep(0.18*lam,0.55*lam,fp); }
+// ground height detail (m): snow drifts / wind ripples / grain, groomer corduroy, or layered rock
+float H(vec2 p,float fp,float snow,float groom,vec2 gd,float rock){
+  float hs=0.30*vn(p/21.0)*(1.0-0.75*groom)+0.16*vn(p/8.5+3.1)*(1.0-0.8*groom);
+  vec2 q=vec2(dot(p,uWind),dot(p,vec2(-uWind.y,uWind.x)));
+  float rp=vn(vec2(q.x/1.05,q.y/6.5)+7.7); rp=1.0-abs(rp*2.0-1.0);
+  hs+=0.06*rp*rp*smoothstep(0.3,0.8,vn(p/13.0+9.2))*fw(1.05,fp)*(1.0-groom)+0.012*vn(p/0.28)*fw(0.28,fp);
+  float a=dot(p,vec2(-gd.y,gd.x));
+  hs+=groom*(0.016*sin(a*19.04)*fw(0.33,fp)+0.03*smoothstep(0.42,0.5,abs(fract(a/4.8)-0.5)));
+  float hg=0.10*vn(p/1.6)+0.035*vn(p/0.45)*fw(0.45,fp);
+  float strata=vn(vec2(dot(p,vec2(0.6,0.8))/9.0,vP.z/1.6))*0.9+vn(p/2.6)*0.35+vn(p/0.7)*0.12*fw(0.7,fp);
+  return mix(mix(hg,hs,snow),strata,rock);
+}`;
+const HERO_FS=HERO_COMMON+`
+void main(){
+  vec2 uv=(vP.xy-uBox.xy)/uBox.z; vec4 m=texture2D(uMask,uv), ax=texture2D(uAux,uv);
+  float fp=max(length(fwidth(vP.xy)),0.004), snow=m.a, groom=ax.r*snow; vec2 gd=normalize(ax.gb*2.0-1.0+1e-4);
+  vec3 N=normalize(vN); float sl=degrees(acos(clamp(N.z,0.0,1.0)));
+  float rock=smoothstep(31.0,46.0,sl)*(1.0-smoothstep(0.55,0.97,snow)*0.85);
+  float e=max(fp*0.6,0.03); vec2 p=vP.xy;
+  float h0=H(p,fp,snow,groom,gd,rock);
+  vec2 g=vec2(H(p+vec2(e,0),fp,snow,groom,gd,rock)-H(p-vec2(e,0),fp,snow,groom,gd,rock),
+              H(p+vec2(0,e),fp,snow,groom,gd,rock)-H(p-vec2(0,e),fp,snow,groom,gd,rock))/(2.0*e);
+  vec3 Np=normalize(N+vec3(-g*mix(1.0,2.2,rock),0.0));
+  float amb=mix(0.42,0.3,rock), r=(max(dot(Np,uSun),0.0)+amb)/(max(dot(N,uSun),0.0)+amb);
+  r*=1.0+rock*(h0-0.6)*0.55; // rock: recesses darker, ledges catch light
+  vec3 col=vec3(0.5*r);
+  col*=mix(vec3(1.0),mix(vec3(0.93,0.98,1.07),vec3(1.0),clamp(r,0.0,1.0)),snow*(1.0-rock)); // snow shade goes blue
+  float k=uK*(1.0-smoothstep(380.0,950.0,vD));
+  k*=smoothstep(0.0,0.06,uv.x)*smoothstep(0.0,0.06,uv.y)*smoothstep(1.0,0.94,uv.x)*smoothstep(1.0,0.94,uv.y);
+  gl_FragColor=vec4(clamp(mix(vec3(0.5),col,k),0.2,0.85),1.0);
+}`;
+const HERO_SPARK_FS=HERO_COMMON+`
+void main(){
+  vec2 uv=(vP.xy-uBox.xy)/uBox.z; float snow=texture2D(uMask,uv).a; vec4 ax=texture2D(uAux,uv);
+  float fp=max(length(fwidth(vP.xy)),0.004); vec3 N=normalize(vN);
+  float fade=uSpark*snow*smoothstep(0.32,0.07,fp)*(1.0-0.6*ax.r)*smoothstep(0.75,0.85,N.z);
+  if (fade<0.01) discard;
+  float cs=0.16; vec2 c=floor(vP.xy/cs); float hs=h12(c);
+  if (hs<0.9) discard;
+  vec2 r2=vec2(h12(c+17.3),h12(c+41.1))-0.5;
+  vec2 fc=fract(vP.xy/cs)-0.5-r2*0.5; float dot_=smoothstep(0.2,0.04,length(fc)/max(1.0,fp/cs*0.8));
+  vec3 gn=normalize(N+vec3(r2*1.4,0.0)), V=normalize(uCam-vP), Hh=normalize(uSun+V);
+  float s=pow(max(dot(gn,Hh),0.0),180.0)*dot_*fade*3.5;
+  gl_FragColor=vec4(vec3(1.0,0.97,0.92)*s,1.0);
+}`;
+function heroInit(){
+  const mk=()=>{ const c=document.createElement('canvas'); c.width=c.height=HERO_TEX; const t=new THREE.CanvasTexture(c); t.colorSpace=THREE.NoColorSpace; t.generateMipmaps=false; t.minFilter=THREE.LinearFilter; return t; };
+  hero.mask=mk(); hero.aux=mk();
+  hero.U={uCam:{value:new THREE.Vector3()}, uSun:{value:new THREE.Vector3(0,0,1)}, uBox:{value:new THREE.Vector3()}, uWind:{value:new THREE.Vector2(0.8,0.6)},
+    uK:{value:1}, uSpark:{value:1}, uLift:{value:3.5}, uMask:{value:hero.mask}, uAux:{value:hero.aux}};
+  const blend={blending:THREE.CustomBlending, blendEquation:THREE.AddEquation, blendSrcAlpha:THREE.ZeroFactor, blendDstAlpha:THREE.OneFactor, depthWrite:false, depthTest:true};
+  const detail=new THREE.ShaderMaterial({uniforms:hero.U, vertexShader:HERO_VS, fragmentShader:HERO_FS, ...blend, blendSrc:THREE.DstColorFactor, blendDst:THREE.SrcColorFactor});
+  const spark=new THREE.ShaderMaterial({uniforms:hero.U, vertexShader:HERO_VS, fragmentShader:HERO_SPARK_FS, ...blend, blendSrc:THREE.OneFactor, blendDst:THREE.OneFactor});
+  hero.geo=new THREE.PlaneGeometry(HERO_P,HERO_P,HERO_N,HERO_N);
+  hero.mesh=new THREE.Mesh(hero.geo,detail); hero.spark=new THREE.Mesh(hero.geo,spark);
+  for (const m of [hero.mesh,hero.spark]){ m.frustumCulled=false; m.visible=false; scene.add(m); }
+  hero.mesh.renderOrder=-6; hero.spark.renderOrder=-5;
+}
+function heroMask(){ // the current composited snow (alpha = cover) under the patch
+  const c=hero.mask.image, g=c.getContext('2d'), [cx,cy]=hero.ctr;
+  g.setTransform(1,0,0,1,0,0); g.clearRect(0,0,c.width,c.height);
+  if (snowVisible()){
+    const z=2**15, k=c.width/(HERO_P*S*z), tx0=(O.x+(cx-HERO_P/2)*S)*z, ty0=(O.y-(cy+HERO_P/2)*S)*z;
+    g.setTransform(k,0,0,k,-tx0*k,-ty0*k);
+    for (const b of [...snow.blocks].sort((a,b)=>a.R.satz-b.R.satz)){ const f=2**(15-b.R.satz), [bx,by,ex,ey]=b.blk;
+      if (bx*f>tx0+c.width/k || ex*f<tx0 || by*f>ty0+c.height/k || ey*f<ty0) continue;
+      g.drawImage(b.canvas,bx*f,by*f,(ex-bx)*f,(ey-by)*f); }
+  }
+  hero.mask.needsUpdate=true;
+}
+function heroAux(){ // groomed runs: R = groomed, GB = the run's direction (corduroy runs along it)
+  const c=hero.aux.image, g=c.getContext('2d'), [cx,cy]=hero.ctr, k=c.width/HERO_P, x0=cx-HERO_P/2, y1=cy+HERO_P/2;
+  g.setTransform(1,0,0,1,0,0); g.globalCompositeOperation='source-over'; g.fillStyle='rgb(0,128,128)'; g.fillRect(0,0,c.width,c.height);
+  g.lineCap='round'; g.lineJoin='round'; g.lineWidth=26*k;
+  for (const f of (data?.runs?.features||[])){
+    const P=f.properties, gr=P.grooming||'';
+    if (P.area || f.geometry.type!=='LineString' || /mogul|backcountry/.test(gr) || (!/classic/.test(gr) && !/novice|easy|intermediate/.test(P.diff))) continue;
+    const pts=f.geometry.coordinates.map(([lo,la])=>local(lo,la));
+    for (let i=1;i<pts.length;i++){ const [ax,ay]=pts[i-1], [bx,by]=pts[i], L=Math.hypot(bx-ax,by-ay)||1;
+      if (Math.max(ax,bx)<x0-30 || Math.min(ax,bx)>x0+HERO_P+30 || Math.max(ay,by)<y1-HERO_P-30 || Math.min(ay,by)>y1+30) continue;
+      g.strokeStyle='rgb(255,'+Math.round(((bx-ax)/L*0.5+0.5)*255)+','+Math.round(((by-ay)/L*0.5+0.5)*255)+')';
+      g.beginPath(); g.moveTo((ax-x0)*k,(y1-ay)*k); g.lineTo((bx-x0)*k,(y1-by)*k); g.stroke(); }
+  }
+  hero.aux.needsUpdate=true;
+}
+function heroStep(budget){ // drape the next patch on Mapbox's rendered terrain, a few rows per frame
+  const J=hero.job, N=HERO_N, t0=performance.now();
+  while (J.j<=N && performance.now()-t0<budget){
+    for (let i=0;i<=N;i++){ const x=J.cx-HERO_P/2+HERO_P*i/N, y=J.cy+HERO_P/2-HERO_P*J.j/N, o=(J.j*(N+1)+i)*3;
+      const mx=O.x+x*S, my=O.y-y*S, lng=mx*360-180, lat=Math.atan(Math.sinh(Math.PI*(1-2*my)))*180/Math.PI;
+      let h=map.queryTerrainElevation([lng,lat]); if (h==null){ J.miss++; h=elev(lng,lat)*fx.ex; }
+      J.pos[o]=x; J.pos[o+1]=y; J.pos[o+2]=h; }
+    J.j++;
+  }
+  if (J.j<=N) return;
+  hero.geo.attributes.position.array.set(J.pos); hero.geo.attributes.position.needsUpdate=true; hero.geo.computeVertexNormals();
+  hero.ctr=[J.cx,J.cy]; hero.U.uBox.value.set(J.cx-HERO_P/2,J.cy-HERO_P/2,HERO_P);
+  hero.retry=J.miss>N*2?performance.now()+1500:0; hero.job=null;
+  heroMask(); heroAux(); hero.maskDirty=false;
+}
+window.mapDetail=on=>{ hero.on=!!on; map.triggerRepaint(); }; // console switch for before/after comparisons
+hero.reset=()=>{ hero.ctr=null; hero.job=null; forest.nearCtr=null; };
+hero.frame=function(){
+  if (!O) return;
+  const p=map.getFreeCameraOptions().position; if (!p) return;
+  const cx=(p.x-O.x)/S, cy=-(p.y-O.y)/S, cz=p.z/S;
+  // detailed firs around the camera
+  if (forest.near && groups.forest.visible){
+    if (!forest.nearCtr || Math.hypot(cx-forest.nearCtr[0],cy-forest.nearCtr[1])>45) nearForest(cx,cy);
+  }
+  if (!hero.on || !snow.blocks.length){ if (hero.mesh) hero.mesh.visible=hero.spark.visible=false; return; }
+  if (!hero.mesh) heroInit();
+  const ll=toLL(cx,cy), agl=cz-ground(ll.lng,ll.lat), show=agl<2600 && map.getZoom()>12.8 && snow.view==='photo';
+  hero.mesh.visible=hero.spark.visible=show && !!hero.ctr; if (!show) return;
+  const b=map.getBearing()*Math.PI/180, ahead=Math.min(520,Math.max(120,agl*1.3)), tx=cx+Math.sin(b)*ahead, ty=cy+Math.cos(b)*ahead;
+  if (!hero.job && (!hero.ctr || Math.hypot(tx-hero.ctr[0],ty-hero.ctr[1])>240 || (hero.retry && performance.now()>hero.retry)))
+    hero.job={cx:tx, cy:ty, j:0, miss:0, pos:new Float32Array((HERO_N+1)**2*3)};
+  if (hero.job) heroStep(hero.ctr?3:40);
+  if (hero.maskDirty && hero.ctr && performance.now()-hero.maskT>150){ heroMask(); hero.maskDirty=false; hero.maskT=performance.now(); }
+  const U=hero.U; U.uCam.value.set(cx,cy,cz); U.uSun.value.copy(sun.position).normalize();
+  U.uK.value={day:1,dawn:0.85,dusk:0.8,night:0.35}[fx.light]??1; U.uSpark.value={day:1,dawn:0.7,dusk:0.55,night:0}[fx.light]??0;
+  U.uLift.value=2.5*fx.ex;
+};
 
 // ---------- local metric frame: x east, y north, z up (metres) ----------
 let O, S;
@@ -2867,13 +3075,14 @@ const layer={
       u.width.value=(z<14?3.2:z<16?3.2-(z-14)*0.8:1.6)*devicePixelRatio;
       u.opacity.value=z<15.5?1:Math.max(0.55,1-(z-15.5)*0.3);
     }
+    hero.frame();
     camera.projectionMatrix=new THREE.Matrix4().fromArray(matrix).multiply(fx.L);
     this.r.resetState(); this.r.render(scene,camera);
     if (fx.speed>0) map.triggerRepaint();
   }
 };
 
-function rebuild(){ buildLifts(); buildSkiers(); buildClouds(); buildLandmarks(); buildForest(); buildRocks(); buildMoguls(); buildEggs(); setLight(fx.light); applyVis(); }
+function rebuild(){ hero.reset(); buildLifts(); buildSkiers(); buildClouds(); buildLandmarks(); buildForest(); buildRocks(); buildMoguls(); buildEggs(); setLight(fx.light); applyVis(); }
 function applyVis(){
   groups.lifts.visible=fx.on.lifts; groups.skiers.visible=fx.on.skiers; groups.clouds.visible=fx.on.clouds;
   groups.forest.visible=fx.on.forest && map.getZoom()>12.4;
