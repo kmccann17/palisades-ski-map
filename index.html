@@ -61,6 +61,60 @@
   #intro .bar{width:200px;height:3px;margin:12px auto 0;border-radius:3px;background:rgba(44,58,79,.15);overflow:hidden}
   #intro .bar i{display:block;height:100%;width:0;background:#3a86ff;border-radius:3px}
   #intro .skip{display:block;margin-top:14px;font-size:11px;opacity:.45}
+  #intro .tix{--o1:#ff8a1f;--o2:#f05a00;--n1:#0b1d3a;--n2:#173a6e;--mx:70px;position:relative;overflow:hidden;display:flex;width:min(372px,88vw);margin:18px auto 6px;text-align:left;color:#fff;
+    background:radial-gradient(120% 140% at 100% 0%,#24508f 0%,transparent 55%),linear-gradient(135deg,var(--n2),var(--n1));border-radius:14px;
+    box-shadow:0 18px 40px rgba(11,29,58,.38),0 2px 0 rgba(255,255,255,.08) inset;
+    -webkit-mask:radial-gradient(circle at var(--mx) 0,#0000 8px,#000 8.5px) top/100% 51% no-repeat,radial-gradient(circle at var(--mx) 100%,#0000 8px,#000 8.5px) bottom/100% 51% no-repeat;
+            mask:radial-gradient(circle at var(--mx) 0,#0000 8px,#000 8.5px) top/100% 51% no-repeat,radial-gradient(circle at var(--mx) 100%,#0000 8px,#000 8.5px) bottom/100% 51% no-repeat;
+    opacity:0;transform:translateY(-26px) rotate(-4deg) scale(.96);transition:opacity .5s,transform .9s cubic-bezier(.2,1.6,.4,1)}
+  #intro .tix.on{opacity:1;transform:none}
+  #intro .tix:before{content:"";position:absolute;inset:auto 0 0 var(--mx);height:46px;opacity:.13;pointer-events:none;
+    background:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 300 46' preserveAspectRatio='none'%3E%3Cpath d='M0 46V30l22-9 16 6 30-21 18 12 14-6 34 24 26-15 20 9 30-24 22 16 18-8 26 18 24-10V46z' fill='%23fff'/%3E%3C/svg%3E") bottom/100% 100% no-repeat}
+  #intro .tix:after{content:"";position:absolute;inset:-40% auto -40% 0;width:38%;pointer-events:none;
+    background:linear-gradient(100deg,transparent,rgba(255,255,255,.22),transparent);transform:translateX(-160%) skewX(-18deg);animation:tixShine 4.2s 1s ease-in-out infinite}
+  #intro .tix .stub{position:relative;flex:0 0 var(--mx);display:flex;flex-direction:column;align-items:center;justify-content:center;padding:10px 0;
+    background:linear-gradient(160deg,var(--o1),var(--o2));border-right:2px dashed rgba(11,29,58,.45);text-shadow:0 1px 0 rgba(120,40,0,.25)}
+  #intro .tix .stub small{font-size:10px;font-weight:800;letter-spacing:.18em;opacity:.92}
+  #intro .tix .stub b{font-size:34px;line-height:1;margin:2px 0;font-weight:800;text-shadow:0 2px 0 rgba(120,40,0,.25);font-variant-numeric:tabular-nums;color:#fff}
+  #intro .tix .bd{position:relative;flex:1;padding:12px 15px 10px}
+  #intro .tix .hd{font-size:9.5px;font-weight:800;letter-spacing:.18em;display:flex;justify-content:space-between;align-items:center;gap:8px;color:var(--o1)}
+  #intro .tix .hd i{font-style:normal;display:inline-flex;align-items:center;gap:5px;color:#fff;background:rgba(255,138,31,.16);border:1px solid rgba(255,138,31,.55);border-radius:20px;padding:2px 7px 2px 6px;letter-spacing:.14em}
+  #intro .tix .hd i:before{content:"";width:6px;height:6px;border-radius:50%;background:var(--o1);box-shadow:0 0 0 3px rgba(255,138,31,.3);animation:tixP 1.6s ease-in-out infinite}
+  #intro .tix .row{display:grid;grid-template-columns:repeat(3,1fr);margin-top:9px}
+  #intro .tix .st+.st{border-left:1px solid rgba(255,255,255,.12);padding-left:11px}
+  #intro .tix .st b{display:block;font-size:29px;line-height:1.05;font-weight:800;letter-spacing:-.02em;text-shadow:0 2px 14px rgba(255,138,31,.25);font-variant-numeric:tabular-nums;white-space:nowrap;color:#fff}
+  #intro .tix .st b sup{font-size:14px;font-weight:700;color:var(--o1);margin-left:1px;vertical-align:11px}
+  #intro .tix .st em{display:block;font-style:normal;font-size:9.5px;font-weight:600;letter-spacing:.12em;text-transform:uppercase;color:#a9bddb;margin-top:3px}
+  #intro .tix .st.hot b{color:var(--o1);animation:tixPop .7s 1.1s cubic-bezier(.3,1.8,.5,1) both}
+  #intro .cap .tix span{display:inline;margin:0;font-size:inherit;opacity:1;min-height:0}
+  #intro .tix .ft{font-size:10px;color:#8ea6c9;margin-top:9px}
+  #intro .tix.off .row,#intro .tix.off .hd i{display:none}
+  #intro .bar i{background:linear-gradient(90deg,#f05a00,#ffa04a)!important}
+  #intro .fact{position:absolute;left:50%;bottom:7%;transform:translateX(-50%);width:min(460px,84vw);text-align:center;color:#0b1d3a;pointer-events:none;transition:opacity .6s}
+  #intro .fact small{display:inline-block;font-size:9.5px;font-weight:800;letter-spacing:.2em;text-transform:uppercase;color:#fff;background:linear-gradient(160deg,#ff8a1f,#f05a00);padding:4px 11px;border-radius:20px;margin-bottom:9px;box-shadow:0 4px 14px rgba(240,90,0,.3)}
+  #intro .fact p{margin:0;font-size:15px;line-height:1.45;font-weight:500;font-style:italic;text-wrap:balance;text-shadow:0 1px 10px rgba(255,255,255,.8);transition:opacity .5s,transform .5s}
+  #intro .fact p.out{opacity:0;transform:translateY(6px)}
+  #intro.go .fact{opacity:0}
+  #intro.night .tix{box-shadow:0 18px 40px rgba(0,0,0,.5),0 0 0 1px rgba(255,255,255,.08)}
+  #intro.night .fact{color:#dfe7f2} #intro.night .fact p{text-shadow:0 1px 10px rgba(0,0,0,.6)}
+  @keyframes tixP{50%{box-shadow:0 0 0 6px rgba(255,138,31,0)}}
+  @keyframes tixShine{0%{transform:translateX(-160%) skewX(-18deg)}45%,100%{transform:translateX(420%) skewX(-18deg)}}
+  @keyframes tixPop{0%{transform:scale(.6)}100%{transform:none}}
+  @media (prefers-reduced-motion:reduce){ #intro .tix:after,#intro .tix .hd i:before,#intro .tix .st.hot b{animation:none} #intro .fact p,#intro .tix{transition:none} }
+  @media (max-height:560px){ #intro .fact{display:none} }
+  #intro .cap b.ttl{display:block;line-height:1;text-shadow:none;letter-spacing:0;font-size:inherit}
+  #intro .cap b.ttl span{display:block;margin:0;opacity:1;min-height:0}
+  #intro .cap b.ttl .k{font-size:10.5px;font-weight:800;letter-spacing:.32em;text-transform:uppercase;color:#f05a00;margin-bottom:8px;animation:ttlIn .8s .05s cubic-bezier(.2,.9,.3,1) both}
+  #intro .cap b.ttl .t1{font-size:clamp(34px,7vw,50px);font-weight:900;letter-spacing:.03em;text-transform:uppercase;color:#0b1d3a;
+    background:linear-gradient(180deg,#173a6e 0%,#0b1d3a 100%);-webkit-background-clip:text;background-clip:text;-webkit-text-fill-color:transparent;
+    filter:drop-shadow(0 2px 0 rgba(255,255,255,.9)) drop-shadow(0 8px 18px rgba(11,29,58,.18));animation:ttlIn .9s .15s cubic-bezier(.2,.9,.3,1) both}
+  #intro .cap b.ttl .t2{display:flex;align-items:center;justify-content:center;gap:12px;margin-top:6px;font-size:15px;font-weight:800;letter-spacing:.6em;text-indent:.6em;text-transform:uppercase;color:#f05a00;animation:ttlIn .9s .28s cubic-bezier(.2,.9,.3,1) both}
+  #intro .cap b.ttl .t2:before,#intro .cap b.ttl .t2:after{content:"";height:2px;width:46px;border-radius:2px;background:linear-gradient(90deg,transparent,#ff8a1f)}
+  #intro .cap b.ttl .t2:after{background:linear-gradient(270deg,transparent,#ff8a1f)}
+  #intro.night .cap b.ttl .t1{background:linear-gradient(180deg,#fff 0%,#c9d8ef 100%);-webkit-background-clip:text;background-clip:text;filter:drop-shadow(0 6px 18px rgba(0,0,0,.45))}
+  #intro.night .cap b.ttl .k,#intro.night .cap b.ttl .t2{color:#ff8a1f}
+  @keyframes ttlIn{0%{opacity:0;transform:translateY(14px);letter-spacing:.2em}100%{opacity:1;transform:none}}
+  @media (prefers-reduced-motion:reduce){ #intro .cap b.ttl span{animation:none} }
   #intro.night .cap{color:#dfe7f2} #intro.night .cap b{text-shadow:0 1px 12px rgba(0,0,0,.6)} #intro.night .bar{background:rgba(255,255,255,.15)}
   .brand{display:flex;align-items:center;gap:8px;font-weight:650;font-size:15px;letter-spacing:.2px}
   .brand i{width:10px;height:10px;border-radius:50%;background:var(--accent);box-shadow:0 0 10px var(--accent)}
@@ -365,7 +419,7 @@
 
   <div id="map">
     <button class="fl" id="sideTog" title="Hide panel ( \ )" aria-label="Toggle side panel"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="m15 18-6-6 6-6"/></svg></button>
-    <div id="intro"><canvas></canvas><div class="cap"><b>Palisades Tahoe</b><span id="introMsg">Flying in over the Sierra…</span><div class="bar"><i id="introBar"></i></div><span class="skip">click to skip</span></div></div>
+    <div id="intro"><canvas></canvas><div class="cap"><b class="ttl" aria-label="Palisades Tahoe"><span class="k">Olympic Valley · California</span><span class="t1">Palisades</span><span class="t2">Tahoe</span></b><div class="tix" id="introTix"><div class="stub"><small id="tixDow"></small><b id="tixDay"></b><small id="tixMon"></small></div><div class="bd"><div class="hd"><span id="tixHd">ON THE MOUNTAIN TODAY</span><i>LIVE</i></div><div class="row"><div class="st"><b><span id="tixD">–</span><sup>″</sup></b><em>Snow depth</em></div><div class="st"><b><span id="tixT">–</span><sup>°F</sup></b><em>Air temp</em></div><div class="st" id="tixNs"><b><span id="tixN">–</span><sup>″</sup></b><em>New · 24h</em></div></div><div class="ft" id="tixFt">Checking the snow stake at 8,010′…</div></div></div><span id="introMsg">Flying in over the Sierra…</span><div class="bar"><i id="introBar"></i></div><span class="skip">click to skip</span></div><div class="fact" aria-live="polite"><small>Did you know</small><p id="introFact"></p></div></div>
     <div class="fl" id="loading">Loading runs &amp; lifts…</div>
     <div class="fl" id="legend">
       <div class="li"><span class="sym" id="lg-easy"></span>Easier</div>
@@ -585,7 +639,48 @@ function introSetup(){
   Intro.spawn=spawn; for (let i=0;i<80;i++) Intro.puffs.push(spawn({},false));
   Intro.reduce=matchMedia('(prefers-reduced-motion: reduce)').matches;
   el.addEventListener('click',()=>introGo('skip'));
+  introConditions();
   Intro.last=performance.now(); requestAnimationFrame(introFrame);
+}
+// ---- loading screen: today's conditions from the SNOTEL station on the mountain, plus a little history
+const INTRO_FACTS=[
+  'Palisades Tahoe hosted the 1960 Winter Olympics, back when it was called Squaw Valley.',
+  'KT-22 is named for the 22 kick turns Sandy Poulsen needed to get down it.',
+  'Walt Disney staged the opening and closing ceremonies of the 1960 Winter Games.',
+  '1960 is the only Winter Olympics without bobsled: too few nations entered to justify building a track.',
+  'The 1960 Games were the first to tally results by computer, on an IBM machine.',
+  'The resort took the name Palisades Tahoe in 2021.',
+  'Since December 2022, a gondola has linked the Palisades and Alpine Meadows bases.',
+  'The aerial tram climbs about 2,000 vertical feet to High Camp.',
+  'The snow on this map is laid down from today’s depth at the mountain’s own SNOTEL station.',
+  'Every skier here is simulated: over 4,000 of them ride the real lifts and ski the real runs.'
+];
+function introConditions(){
+  const $=id=>document.getElementById(id), tix=$('introTix'); if (!tix) return;
+  const now=new Date(); $('tixDow').textContent=now.toLocaleDateString('en-US',{weekday:'short'}).toUpperCase();
+  $('tixDay').textContent=now.getDate(); $('tixMon').textContent=now.toLocaleDateString('en-US',{month:'short'}).toUpperCase();
+  requestAnimationFrame(()=>tix.classList.add('on'));
+  const reduce=matchMedia('(prefers-reduced-motion: reduce)').matches;
+  const count=(el,to,dec)=>{ if (reduce){ el.textContent=to.toFixed(dec); return; } const t0=performance.now(), D=900;
+    const step=t=>{ const u=Math.min(1,(t-t0)/D), e=1-Math.pow(1-u,3); el.textContent=(to*e).toFixed(dec); if (u<1 && document.getElementById('introTix')) requestAnimationFrame(step); }; requestAnimationFrame(step); };
+  const day=n=>new Date(Date.now()-n*864e5).toISOString().slice(0,10);
+  fetch('https://wcc.sc.egov.usda.gov/awdbRestApi/services/v1/data?stationTriplets=784:CA:SNTL&elements=SNWD,TOBS&duration=HOURLY&beginDate='+day(3)+'&endDate='+day(-1))
+    .then(r=>r.ok?r.json():null).then(j=>{
+      const get=c=>(j?.[0]?.data||[]).find(e=>e.stationElement?.elementCode===c)?.values?.filter(v=>v.value!=null)||[];
+      const D=get('SNWD').filter(v=>v.value>=0), T=get('TOBS'); if (!D.length) throw 0;
+      const last=D.at(-1), t1=new Date(last.date.replace(' ','T')).getTime();
+      const prior=D.filter(v=>{ const t=new Date(v.date.replace(' ','T')).getTime(); return t<t1 && t>=t1-24*36e5; }).map(v=>v.value);
+      const gain=prior.length?last.value-Math.min(...prior):0, fresh=gain>=2?gain:0; // the stake jitters an inch either way
+      count($('tixD'),Math.round(last.value),0); count($('tixN'),Math.round(fresh),0);
+      if (fresh>0) $('tixNs').classList.add('hot'); if (fresh>=6) $('tixHd').textContent='IT’S A POWDER DAY';
+      if (T.length) count($('tixT'),Math.round(T.at(-1).value),0); else $('tixT').textContent='–';
+      const at=new Date(t1).toLocaleTimeString('en-US',{hour:'numeric',minute:'2-digit'});
+      $('tixFt').textContent=`SNOTEL station · 8,010′ · reading at ${at}`;
+    }).catch(()=>{ tix.classList.add('off'); $('tixFt').textContent='Live conditions are unavailable right now'; });
+  const p=$('introFact'); let k=(Math.random()*INTRO_FACTS.length)|0;
+  const show=()=>{ if (!document.getElementById('introFact')) return; p.classList.add('out');
+    setTimeout(()=>{ p.textContent=INTRO_FACTS[k++%INTRO_FACTS.length]; p.classList.remove('out'); setTimeout(show,5200); },reduce?0:450); };
+  p.textContent=INTRO_FACTS[k++%INTRO_FACTS.length]; setTimeout(show,5200);
 }
 function introGo(why){
   if (Intro.phase!=='wait' || !map) return; Intro.phase='lift'; Intro.why=why; Intro.lt=performance.now();
@@ -607,7 +702,7 @@ function introFrame(now){
     Intro.phase='reveal'; Intro.rv=now; fly('palisades',5200);
     // a fresh bank of cloud just ahead, spread wide so it streams past the edges as we dive
     Intro.puffs.forEach((p,k)=>{ if (k>=34){ p.dead=true; return; } Intro.spawn(p,false); p.z=0.4+Math.random()*2.0; p.r*=0.8; const a=Math.random()*6.28, d=0.55+Math.random()*1.0; p.x=Math.cos(a)*d*1.35; p.y=Math.sin(a)*d*0.85; });
-    el.querySelector('.cap').style.opacity=0; el.style.pointerEvents='none';
+    el.querySelector('.cap').style.opacity=0; el.style.pointerEvents='none'; el.classList.add('go');
   }
   const rv=Intro.phase==='reveal'?(now-Intro.rv)/1000:0;
   if (Intro.phase==='reveal'){ Intro.fog=Math.max(0,1-Math.max(0,rv-0.15)/0.7); if (rv>3.0 || Intro.reduce&&rv>1.2) return Intro.done(); }
