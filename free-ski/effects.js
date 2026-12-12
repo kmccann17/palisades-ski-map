@@ -1,52 +1,117 @@
 import * as T from './vendor/three.module.min.js';
-export function snowEffects(scene,world,ground){
-  const count=320,trailCount=1200,positions=new Float32Array(count*3),velocities=new Float32Array(count*3),life=new Float32Array(count);
-  positions.fill(-30000);
-  const pg=new T.BufferGeometry(), attr=new T.BufferAttribute(positions,3).setUsage(T.DynamicDrawUsage);pg.setAttribute('position',attr);
-  const dust=document.createElement('canvas');dust.width=dust.height=32;const c=dust.getContext('2d'),g=c.createRadialGradient(16,16,0,16,16,16);g.addColorStop(0,'rgba(255,255,255,.92)');g.addColorStop(1,'rgba(255,255,255,0)');c.fillStyle=g;c.fillRect(0,0,32,32);
-  const snow=new T.Points(pg,new T.PointsMaterial({color:'#f3fcff',size:.28,map:new T.CanvasTexture(dust),transparent:true,depthWrite:false}));snow.frustumCulled=false;scene.add(snow);
-  const lines=new Float32Array(trailCount*36);lines.fill(-30000);
-  const tg=new T.BufferGeometry(),ta=new T.BufferAttribute(lines,3).setUsage(T.DynamicDrawUsage);tg.setAttribute('position',ta);
-  const trace=new T.Mesh(tg,new T.MeshBasicMaterial({color:'#7292ae',side:T.DoubleSide,transparent:true,opacity:.28,depthWrite:false}));trace.frustumCulled=false;scene.add(trace);
-  let particle=0,trail=0,last=null;
-  function trackPoint(ski,across){
-    const x=ski.x+Math.cos(ski.yaw)*across,z=ski.z-Math.sin(ski.yaw)*across;
-    return [x,(ground?.(x,z)??world.height(x,z))+.029,z];
+
+// Two particle populations share one draw call. Small crystals fall quickly,
+// while the fine powder expands, loses momentum and drifts downwind.
+export function snowEffects(scene,world,ground,skis){
+  const count=480,segments=1300;
+  const positions=new Float32Array(count*3),velocity=new Float32Array(count*3);
+  const time=new Float32Array(count),duration=new Float32Array(count),size=new Float32Array(count);
+  const particles=new T.BufferGeometry();
+  const dynamic=(key,array,n)=>{
+    const attr=new T.BufferAttribute(array,n).setUsage(T.DynamicDrawUsage);
+    particles.setAttribute(key,attr);
+    return attr;
+  };
+  const pos=dynamic('position',positions,3),age=dynamic('age',time,1),radius=dynamic('radius',size,1);
+  const tint=new T.Color('#eef8ff'),viewport=new T.Vector2();
+  const points=new T.Points(particles,new T.ShaderMaterial({
+    transparent:true,depthWrite:false,
+    uniforms:{tint:{value:tint},screen:{value:viewport}},
+    vertexShader:`
+      attribute float age,radius;
+      uniform vec2 screen;
+      varying float alpha;
+      void main(){
+        vec4 eye=modelViewMatrix*vec4(position,1.);
+        gl_Position=projectionMatrix*eye;
+        float fine=step(.10,radius);
+        float spread=radius*(1.+age*mix(.5,2.8,fine));
+        gl_PointSize=clamp(screen.y*abs(projectionMatrix[1][1])*spread/max(1.,-eye.z),1.,110.);
+        alpha=step(.001,radius)*(1.-smoothstep(.02,1.,age))*mix(.67,.145,fine);
+      }`,
+    fragmentShader:`
+      uniform vec3 tint;
+      varying float alpha;
+      void main(){
+        vec2 p=gl_PointCoord*2.-1.;
+        float edge=max(0.,1.-dot(p,p));
+        gl_FragColor=vec4(tint,alpha*edge*edge);
+        #include <colorspace_fragment>
+      }`
+  }));
+  points.onBeforeRender=renderer=>renderer.getDrawingBufferSize(viewport);
+  points.frustumCulled=false;points.renderOrder=3;scene.add(points);
+
+  // Each ski leaves a compressed trough and a small raised lip. Reuse the
+  // last edge positions so successive strips meet even through a skid.
+  const stride=72,coords=new Float32Array(segments*stride),colors=new Float32Array(coords.length);
+  const surface=new T.BufferGeometry();
+  const track=new T.BufferAttribute(coords,3).setUsage(T.DynamicDrawUsage);
+  surface.setAttribute('position',track);
+  surface.setAttribute('color',new T.BufferAttribute(colors,3));
+  const groove=new T.Color('#55769a'),lip=new T.Color('#ffffff');
+  for(let i=0;i<coords.length;i+=3)((i%36)<18?groove:lip).toArray(colors,i);
+  const trace=new T.Mesh(surface,new T.MeshBasicMaterial({
+    vertexColors:true,side:T.DoubleSide,transparent:true,opacity:.29,depthWrite:false,
+    polygonOffset:true,polygonOffsetFactor:-1,polygonOffsetUnits:-1
+  }));
+  surface.setDrawRange(0,0);trace.frustumCulled=false;trace.renderOrder=1;scene.add(trace);
+  let next=0,segment=0,last=null;
+  const tails=[new T.Vector3(),new T.Vector3()];
+  function stamp(p){
+    const width=.038+.072*p.slip;
+    const edges=tails.map(({x,z},i)=>{
+      const sign=i?1:-1;
+      const y=(ground?.(x,z)??world.height(x,z))+.038;
+      return [-width,width,width+.031].map(d=>[x+sign*Math.cos(p.yaw)*d,y,z-sign*Math.sin(p.yaw)*d]);
+    });
+    if(last&&Math.hypot(last.x-p.x,last.z-p.z)<6){
+      const start=(segment++%segments)*stride;
+      let offset=start;
+      for(let i=0;i<2;i++)for(let j=0;j<2;j++){
+        const a=last.edges[i],b=edges[i];
+        for(const v of [a[j],a[j+1],b[j],a[j+1],b[j+1],b[j]]){coords.set(v,offset);offset+=3;}
+      }
+      track.addUpdateRange(start,stride);track.needsUpdate=true;
+      surface.setDrawRange(0,Math.min(segment,segments)*stride/3);
+    }
+    last={x:p.x,z:p.z,edges};
   }
   function update(dt,p){
-    const active=(p.mode==='ski'||p.mode==='fallen') && p.grounded && p.speed>1.2;
+    const active=p.grounded&&p.speed>1.2&&(p.mode==='ski'||p.mode==='fallen');
     if(active){
-      const rate=p.slip*44+p.speed*.36;
+      skis.forEach((ski,i)=>ski.localToWorld(tails[i].set(0,0,-.68)));
+      const force=Math.min(1,p.speed/16)*(.18+.82*p.slip);
+      const rate=force*220+Math.min(25,p.speed);
       for(let j=0,n=Math.floor(rate*dt+Math.random());j<n;j++){
-        const i=particle++%count,k=i*3,side=p.lean===0?(Math.random()-.5):Math.sign(p.lean);
-        positions.set([p.x-Math.sin(p.yaw)*.65,p.y+.09,p.z-Math.cos(p.yaw)*.65],k);
-        const strength=(.5+Math.random()*2.3)*side;
-        velocities.set([Math.cos(p.yaw)*strength-p.vx*.1,.7+Math.random()*2,-Math.sin(p.yaw)*strength-p.vz*.1],k);life[i]=.35+Math.random()*.42;
+        const i=next++%count,k=i*3,fine=Math.random()<.37;
+        const side=Math.random()<.5?-1:1;
+        const origin=tails[side>0?1:0];
+        const lateral=(side-Math.sign(p.lean)*.72)*(.4+Math.random()*force*3.8);
+        positions.set([origin.x,origin.y+.03,origin.z],k);
+        velocity.set([Math.cos(p.yaw)*lateral+p.vx*.22,.35+Math.random()*(1+force*3.2),-Math.sin(p.yaw)*lateral+p.vz*.22],k);
+        time[i]=0;duration[i]=(fine?.64:.32)+Math.random()*.33;
+        size[i]=fine?.105+Math.random()*.092:.018+Math.random()*.048;
       }
-      if(!last || Math.hypot(last.x-p.x,last.z-p.z)>.47){
-        if(last && p.mode==='ski' && Math.hypot(last.x-p.x,last.z-p.z)<8){
-          const start=trail++%trailCount*36;
-          let offset=start;
-          const halfWidth=.023+p.slip*.037;
-          for(const side of [-.16,.16]){
-            const a=trackPoint(last,side-halfWidth),b=trackPoint(last,side+halfWidth);
-            const c=trackPoint(p,side-halfWidth),d=trackPoint(p,side+halfWidth);
-            lines.set([...a,...b,...c,...b,...d,...c],offset);
-            offset+=18;
-          }
-          ta.addUpdateRange(start,36);
-          ta.needsUpdate=true;
-        }
-        last=p.mode==='ski'?{x:p.x,z:p.z,yaw:p.yaw}:null;
-      }
-    }else last=null;
-    for(let i=0;i<count;i++)if(life[i]>0){
-      const k=i*3;life[i]-=dt;
-      if(life[i]<=0)positions[k+1]=-30000;
-      else {velocities[k+1]-=4*dt;for(let j=0;j<3;j++)positions[k+j]+=velocities[k+j]*dt;}
+      if(p.mode==='ski'&&(!last||Math.hypot(last.x-p.x,last.z-p.z)>.31))stamp(p);
     }
-    attr.needsUpdate=true;
+    if(!active||p.mode!=='ski')last=null;
+    for(let i=0;i<count;i++)if(size[i]){
+      const k=i*3,fine=size[i]>.10;
+      time[i]+=dt/duration[i];
+      if(time[i]>=1){size[i]=0;continue;}
+      const drag=Math.exp(-(fine?3.2:.6)*dt);
+      velocity[k]=velocity[k]*drag+(fine?.8*dt:0);
+      velocity[k+1]=velocity[k+1]*drag-(fine?2.8:9.81)*dt;
+      velocity[k+2]*=drag;
+      for(let j=0;j<3;j++)positions[k+j]+=velocity[k+j]*dt;
+    }
+    pos.needsUpdate=age.needsUpdate=radius.needsUpdate=true;
   }
+  update.setLight=name=>{
+    tint.set({day:'#eef8ff',dawn:'#ffe1cf',dusk:'#dfc4d2',night:'#8298bc'}[name]);
+    trace.material.color.copy(tint);
+  };
   return update;
 }
 

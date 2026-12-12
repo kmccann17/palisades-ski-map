@@ -1,3 +1,4 @@
+import {loadMountain} from './resort-snow.js';
 export const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
 export const lerp = (a, b, t) => a + (b - a) * t;
 export const angleDiff = (a, b) => Math.atan2(Math.sin(b - a), Math.cos(b - a));
@@ -8,11 +9,11 @@ export async function loadWorld() {
     if (!res.ok) throw new Error('Could not load ' + name);
     return res;
   }
-  const [data, terrain, skyline, cover] = await Promise.all([
+  const [data, terrain, skyline, cover, mountain] = await Promise.all([
     read('resort.json').then(r => r.json()),
     read('terrain.bin').then(r => r.arrayBuffer()),
     read('skyline.bin').then(r => r.arrayBuffer()),
-    read('canopy.bin').then(r => r.arrayBuffer())
+    read('canopy.bin').then(r => r.arrayBuffer()),loadMountain()
   ]);
   const near = new Uint16Array(terrain), far = new Uint16Array(skyline);
   function sample(grid, n, step, x, z) {
@@ -25,7 +26,10 @@ export async function loadWorld() {
   }
   const vegetation=new Uint8Array(cover);
   const canopy=(x,z)=>vegetation[clamp(Math.round(z/16+300),0,600)*601+clamp(Math.round(x/16+300),0,600)]/255;
-  const height = (x,z) => sample(near, 601, 16, x, z);
+  const height = (x,z) => {
+    const base=sample(near,601,16,x,z);
+    return mountain?mountain.height(x,z,base):base;
+  };
   const distant = (x,z) => sample(far, 351, 160, x, z);
   const cells = new Map();
   function index(segment, width = 45) {
@@ -75,7 +79,7 @@ export async function loadWorld() {
     }
     return {lift,distance};
   }
-  const world={...data,height,distant,closest,nearestBase,canopy};
+  const world={...data,height,distant,closest,nearestBase,canopy,surveyed:!!mountain};
   for(const lift of world.lifts)lift.unloading=liftExit(world,lift);
   return world;
 }

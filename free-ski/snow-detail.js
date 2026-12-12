@@ -1,7 +1,8 @@
 import * as T from './vendor/three.module.min.js';
+import {mountainLight,sunVector} from './mountain-light.js';
 import {lerp} from './world.js';
 
-const size=512, step=3, cells=40;
+const size=512, step=2, cells=60;
 
 function noise(x,z,period){
   const ix=Math.floor(x),iz=Math.floor(z);
@@ -41,7 +42,7 @@ function snowTexture(){
 }
 
 export function addSnowDetail(map,scene,azimuth,world){
-  map.addLayer({id:'ski-terrain-relief',type:'hillshade',source:'dem',slot:'middle',minzoom:12.5,paint:{
+  map.addLayer({id:'ski-terrain-relief',type:'hillshade',source:'hs',slot:'middle',minzoom:12.5,paint:{
     'hillshade-exaggeration':.56,
     'hillshade-illumination-anchor':'map',
     'hillshade-illumination-direction':azimuth,
@@ -56,32 +57,87 @@ export function addSnowDetail(map,scene,azimuth,world){
   const position=geometry.attributes.position;
   position.setUsage(T.DynamicDrawUsage);
   const center=new T.Vector2();
-  const uniforms={pattern:{value:texture},center:{value:center},light:{value:1}};
+  const sun=new T.Vector3(...sunVector(mountainLight.day));
+  const heading=new T.Vector2(0,1);
+  const uniforms={heading:{value:heading},lamp:{value:0},sun:{value:sun},highlight:{value:new T.Color(mountainLight.day.sun)},pattern:{value:texture},center:{value:center},light:{value:1}};
   const material=new T.ShaderMaterial({
     uniforms,side:T.DoubleSide,transparent:true,depthWrite:false,polygonOffset:true,polygonOffsetFactor:-1,polygonOffsetUnits:-2,
     vertexShader:`
       varying vec2 snowPosition;
+      varying vec3 slopeNormal;
       void main(){
+        slopeNormal=normal;
         snowPosition=(modelMatrix*vec4(position,1.0)).xz;
         gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.0);
       }`,
     fragmentShader:`
       uniform sampler2D pattern;
+      varying vec3 slopeNormal;
       uniform vec2 center;
       uniform float light;
+      uniform vec3 sun,highlight;
+      uniform vec2 heading;
+      uniform float lamp;
       varying vec2 snowPosition;
       void main(){
         float fade=1.0-smoothstep(26.0,49.0,distance(snowPosition,center));
         vec4 snow=texture2D(pattern,snowPosition/56.0);
         vec4 drifts=texture2D(pattern,snowPosition/127.0+0.31);
-        gl_FragColor=vec4(mix(snow.rgb,drifts.rgb,0.25),fade*light*(snow.a*0.85+drifts.a*0.45));
+        // Relight wind-packed snow in world space. Mip filtering suppresses
+        // the fine layer when a pixel covers several ripples.
+        vec2 uv=snowPosition/12.;
+        vec4 grain=texture2D(pattern,uv);
+        vec2 offset=vec2(1./512.,0.);
+        float dx=texture2D(pattern,uv+offset).a-texture2D(pattern,uv-offset).a;
+        float dz=texture2D(pattern,uv+offset.yx).a-texture2D(pattern,uv-offset.yx).a;
+        vec3 slope=normalize(slopeNormal);
+        vec3 crystal=normalize(slope+vec3(dx,0.,dz)*1.6);
+        float exposure=max(dot(slope,sun),0.);
+        float relief=dot(crystal,sun)-dot(slope,sun);
+        vec3 ice=mix(vec3(.115,.20,.32),highlight,smoothstep(-.13,.13,relief));
+        float weight=clamp(abs(relief)*1.9+grain.a*.33,0.,.62);
+        vec3 base=mix(snow.rgb,drifts.rgb,.25);
+        base*=mix(vec3(.68,.80,.98),highlight,smoothstep(0.,.55,exposure));
+        // Subpixel facets fade before they can shimmer during a turn.
+        float fine=1.-smoothstep(.025,.13,length(fwidth(snowPosition)));
+        float glint=smoothstep(.22,.34,grain.a)*fine*exposure;
+        base+=highlight*glint*.26;
+        gl_FragColor=vec4(mix(base,ice,weight),fade*light*min(.55,snow.a*.66+drifts.a*.33+weight*.36));
+        // Project the helmet beam onto the terrain patch. Use the same
+        // falloff as the spot light hitting nearby trees and lift equipment.
+        if(lamp>0.){
+          vec2 local=snowPosition-center;
+          float forward=dot(local,heading);
+          float side=dot(local,vec2(-heading.y,heading.x));
+          float width=1.15+.30*max(forward,0.);
+          float cone=exp(-1.8*side*side/(width*width));
+          float falloff=smoothstep(-.6,3.5,forward)*(1.-smoothstep(6.,26.,forward));
+          float beam=lamp*cone*falloff*(.82+.18*relief);
+          vec3 lit=vec3(.69,.79,.88)*(.85+.3*grain.r);
+          gl_FragColor.rgb=mix(gl_FragColor.rgb,lit,beam);
+          gl_FragColor.a+=beam*.53;
+        }
         #include <colorspace_fragment>
       }`
   });
   const detail=new T.Mesh(geometry,material);
   detail.frustumCulled=false;detail.renderOrder=-2;detail.visible=false;scene.add(detail);
+  // A transparent receiver on the same elevation mesh lets Three.js
+  // casters darken the Mapbox ground without replacing its imagery.
+  const receiver=new T.Mesh(geometry,new T.ShadowMaterial({
+    color:0x243961,opacity:.39,depthWrite:false,side:T.DoubleSide,
+    polygonOffset:true,polygonOffsetFactor:-1,polygonOffsetUnits:-2
+  }));
+  receiver.receiveShadow=true;
+  receiver.frustumCulled=false;
+  receiver.visible=false;
+  receiver.renderOrder=-1;
+  scene.add(receiver);
   let centreX=Infinity,centreZ=Infinity,brightness=1;
-  function update({x,z}){
+  let night=false;
+  function update({x,z,yaw,seat,fall}){
+    heading.set(Math.sin(yaw),Math.cos(yaw));
+    uniforms.lamp.value=night?(1-seat)*(1-fall):0;
     center.set(x,z);
     const nextX=Math.round(x/12)*12,nextZ=Math.round(z/12)*12;
     if(nextX===centreX&&nextZ===centreZ)return;
@@ -94,10 +150,19 @@ export function addSnowDetail(map,scene,azimuth,world){
       position.setY(i,world.height(px,pz)-detail.position.y+.16);
     }
     position.needsUpdate=true;
+    geometry.computeVertexNormals();
+    receiver.position.copy(detail.position);
   }
   return {
     update,
-    zoom(zoom){detail.visible=Number.isFinite(centreX)&&zoom>18.5;uniforms.light.value=brightness*Math.min(1,Math.max(0,(zoom-18.5)/2.5));},
-    setLight(name){brightness=name==='night'?.36:1;}
+    zoom(zoom){detail.visible=Number.isFinite(centreX)&&zoom>18.5;receiver.visible=detail.visible;uniforms.light.value=brightness*Math.min(1,Math.max(0,(zoom-18.5)/2.5));},
+    setLight(name,direction){
+      night=name==='night';
+      receiver.material.opacity={day:.39,dawn:.32,dusk:.30,night:.19}[name];
+      sun.set(...sunVector(mountainLight[name]));
+      uniforms.highlight.value.set(mountainLight[name].sun);
+      brightness={day:1,dawn:.84,dusk:.74,night:.36}[name];
+      map.setPaintProperty('ski-terrain-relief','hillshade-illumination-direction',direction);
+    }
   };
 }

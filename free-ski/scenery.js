@@ -1,3 +1,4 @@
+import {crownProfile} from '../mountain-detail.js';
 import * as T from './vendor/three.module.min.js';
 import {chairAt,liftCycle,carrier,clamp} from './world.js';
 import {mountainLight,sunVector} from './mountain-light.js';
@@ -80,6 +81,7 @@ function sceneryBatch(scene,geometries,materials,items){
   for(let i=0;i<items.length;i++){
     const [x,y,z,s,w,rot]=items[i];dummy.position.set(x,y,z);dummy.scale.set(s*w,s,s*w);dummy.rotation.set(0,rot,0);dummy.updateMatrix();detail.setMatrixAt(i,dummy.matrix);
   }
+  detail.castShadow=true;
   distant.instanceMatrix=detail.instanceMatrix;
   detail.computeBoundingSphere();distant.computeBoundingSphere();
   scene.add(detail,distant);
@@ -133,18 +135,24 @@ function distantFir(){
 }
 
 function rockGeometry(detail){
-  const shape=new T.IcosahedronGeometry(1,detail?1:0);
+  const shape=new T.IcosahedronGeometry(1,detail?2:0);
   const points=shape.attributes.position;
   for(let i=0;i<points.count;i++){
     const x=points.getX(i),y=points.getY(i),z=points.getZ(i);
-    points.setXYZ(i,x*(.88+.12*y)+z*.09,y*(.90+Math.abs(x)*.08),z*(.89+.11*x));
+    // Weathered slabs, with a broken joint on one side and a tilted cap.
+    const seam=Math.exp(-65*(x+.19*y-.17)**2);
+    const ledge=.07*Math.sin(y*11+x*2.2);
+    const ridge=Math.min(y,.76+.16*x-.12*seam);
+    points.setXYZ(i,x*(.97-.16*y)+z*.09+.14*y,ridge+ledge*.54,
+      z*(.92+.11*x-.21*seam+ledge));
   }
   shape.computeVertexNormals();
   const colors=[],normal=shape.attributes.normal;
-  const shade=new T.Color(),snow=new T.Color('#d5e3eb'),stone=new T.Color('#596b71');
+  const shade=new T.Color(),snow=new T.Color('#d5e3eb'),stone=new T.Color('#645d56');
   for(let i=0;i<points.count;i++){
     const snowCover=clamp((points.getY(i)-.15)*.50+normal.getY(i)*.68,0,1);
-    shade.copy(stone).lerp(snow,snowCover);
+    const grain=.83+.12*Math.sin(points.getY(i)*15+points.getX(i)*3)+.13*points.getY(i);
+    shade.copy(stone).multiplyScalar(grain).lerp(snow,snowCover*snowCover);
     colors.push(shade.r,shade.g,shade.b);
   }
   shape.setAttribute('color',new T.Float32BufferAttribute(colors,3));
@@ -152,13 +160,17 @@ function rockGeometry(detail){
 }
 export function scenery(scene,world,{mapbox=false}={}){
   const rng=random(92141);
-  if(!mapbox)scene.background=skyTexture();scene.fog=new T.FogExp2('#bfdae7',.000096);
+  if(!mapbox)scene.background=skyTexture();
+  scene.fog=new T.FogExp2('#bfdae7',.000096);
   const hemi=new T.HemisphereLight('#cadfff','#9faeae',.94);scene.add(hemi);
   const sun=new T.DirectionalLight('#fff0d4',2.65);sun.castShadow=true;sun.shadow.mapSize.set(1024,1024);
-  Object.assign(sun.shadow.camera,{left:-22,right:22,top:22,bottom:-22,near:.2,far:160});sun.shadow.bias=-.0006;sun.shadow.normalBias=.025;scene.add(sun,sun.target);
+  Object.assign(sun.shadow.camera,{left:-22,right:22,top:22,bottom:-22,near:.2,far:160});sun.shadow.camera.updateProjectionMatrix();sun.shadow.bias=-.0006;sun.shadow.normalBias=.025;scene.add(sun,sun.target);
   const sunOffset=new T.Vector3();
   function setLight(name){
     const light=mountainLight[name];
+    scene.fog.color.set({day:'#ccddee',dawn:'#ead1cb',dusk:'#e4b5aa',night:'#182947'}[name]);
+    scene.fog.density={day:.00014,dawn:.00019,dusk:.00021,night:.00024}[name];
+    hemi.groundColor.set({day:'#c3d1db',dawn:'#ae9bab',dusk:'#928198',night:'#394864'}[name]);
     hemi.color.set(light.sky);hemi.intensity=light.fill;
     sun.color.set(light.sun);sun.intensity=light.key;
     sunOffset.set(...sunVector(light)).multiplyScalar(86);
@@ -213,7 +225,8 @@ export function scenery(scene,world,{mapbox=false}={}){
         if(stationLane(x,z,nearbyLifts))continue;
         stones.push([x,h-size*.57,z,size,1.6,rotation]);register(x,z,size*.76);
       }else if(clearance>17 && route.liftDistance>11 && world.canopy(x,z)*.82+grove*.25>.29+clamp((h-2490)/1200,0,.19) && slope<.8){
-        const size=4+rng()*9,width=.82+rng()*.35,rotation=rng()*6;
+        const profile=crownProfile(h,grove,hash(x,z));
+        const size=(4+rng()*9)*profile.height,width=(.82+rng()*.35)*profile.width,rotation=rng()*6;
         if(stationLane(x,z,nearbyLifts))continue;
         trees.push([x,h-.23,z,size,width,rotation]);register(x,z,.75+size*.084);
       }
@@ -234,7 +247,8 @@ export function scenery(scene,world,{mapbox=false}={}){
       if(route.distance<25||route.liftDistance<14||stationLane(x,z,nearbyLifts)||obstacle(x,z,3.4))continue;
       const slope=Math.hypot(world.height(x+8,z)-world.height(x-8,z),world.height(x,z+8)-world.height(x,z-8))/16;
       if(slope>.78)continue;
-      const height=6+canopy*5+groveRandom()*6,width=.72+groveRandom()*.34;
+      const profile=crownProfile(world.height(x,z),canopy,hash(x,z));
+      const height=(6+canopy*5+groveRandom()*6)*profile.height,width=(.72+groveRandom()*.34)*profile.width;
       trees.push([x,world.height(x,z)-.26,z,height,width,groveRandom()*Math.PI*2]);
       register(x,z,.75+height*.084);
     }
@@ -295,7 +309,9 @@ function bakeParts(group){
     }
   });
   const geo=new T.BufferGeometry();geo.setAttribute('position',new T.Float32BufferAttribute(pos,3));geo.setAttribute('normal',new T.Float32BufferAttribute(norm,3));geo.setAttribute('color',new T.Float32BufferAttribute(colors,3));
-  group.clear();group.add(new T.Mesh(geo,rigidMat));return group;
+  const merged=new T.Mesh(geo,rigidMat);
+  merged.castShadow=true;
+  group.clear();group.add(merged);return group;
 }
 const rigidMat=new T.MeshStandardMaterial({vertexColors:true,roughness:.67,metalness:.12}), chairModels=[];
 const cabinGlass=new T.MeshStandardMaterial({color:'#638e9d',roughness:.24,transparent:true,opacity:.25,depthWrite:false,side:T.DoubleSide});
@@ -320,6 +336,10 @@ function chair(cabin){
   const key=Number(cabin);if(chairModels[key])return chairModels[key].clone();
   const g=new T.Group(),frame=new T.Group();
   strut(frame,steel,0,-.7,0,.095,1.4,.1);
+  // Grip housing, hanger collar and pivot, baked into the existing carrier.
+  strut(frame,iron,0,-.03,0,.19,.16,.47);
+  strut(frame,steel,0,-.16,0,.23,.10,.15);
+  strut(frame,iron,0,-1.38,0,.21,.18,.19);
   if(cabin){
     strut(g,bench,0,-2.78,0,2.3,.12,1.7);
     strut(g,iron,0,-.94,0,2.3,.16,1.7);
@@ -332,8 +352,19 @@ function chair(cabin){
   }else{
     strut(frame,steel,0,-1.44,0,2.16,.09,.09);
     for(const x of [-1.04,1.04])strut(frame,steel,x,-2.02,0,.071,1.22,.08);
-    strut(g,bench,0,-2.58,0,2.17,.15,.67);
-    strut(g,bench,0,-2.28,-.29,2.17,.57,.12);
+    strut(g,iron,0,-2.625,0,2.17,.066,.64);
+    strut(g,steel,0,-2.08,-.37,2.15,.064,.07);
+    for(const x of [-.798,-.266,.266,.798]){
+      strut(g,bench,x,-2.55,0,.51,.098,.65);
+      const pad=strut(g,bench,x,-2.28,-.29,.51,.55,.102);
+      pad.rotation.x=-.10;
+      strut(g,iron,x,-2.56,.321,.505,.055,.026);
+      strut(g,roofTrim,x,-2.32,-.353,.045,.45,.036);
+    }
+    for(const side of [-1,1]){
+      strut(frame,iron,side*1.04,-2.03,0,.098,.15,.14);
+      strut(frame,lime,side*.94,-1.44,0,.13,.095,.096);
+    }
   }
   bakeParts(g);
   g.add(bakeParts(frame));
@@ -342,6 +373,10 @@ function chair(cabin){
     const bar=new T.Group();bar.name='safety-bar';bar.position.set(0,-2.02,-.14);
     for(const x of [-1.02,1.02])strut(bar,steel,x,-.09,.25,.046,.046,.50);
     strut(bar,steel,0,-.18,.49,2.12,.046,.046);
+    for(const x of [-.53,.53]){
+      strut(bar,steel,x,-.55,.49,.035,.74,.035);
+      strut(bar,iron,x,-.92,.49,.68,.044,.09);
+    }
     g.add(bakeParts(bar));
   }
   chairModels[key]=g;

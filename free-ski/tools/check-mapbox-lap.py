@@ -1,6 +1,6 @@
 """Run the real Mapbox game through a lift lap and descents on varied terrain.
 
-Start serve.py first. Requires Playwright for Python and its Chromium.
+Serve the repository root on port 8080 first. Requires Playwright for Python and its Chromium.
 """
 import json
 import os
@@ -9,7 +9,7 @@ from playwright.sync_api import sync_playwright
 
 RUN = r"""
 async ({name,difficulty,lap,gentle}) => {
-  const {loadWorld,angleDiff,startPoint}=await import('/world.js');
+  const {loadWorld,angleDiff,startPoint}=await import('/free-ski/world.js');
   const world=await loadWorld(),lift=world.lifts.find(l=>l.name==='Shirley Lake Express');
   const run=lap?startPoint(world,lift).run:world.runs.find(r=>r.name===name&&r.difficulty===difficulty);
   const trail=run.path;
@@ -280,7 +280,7 @@ def main():
             errors = []
             page.on("pageerror", lambda error: errors.append(str(error)))
             try:
-                page.goto("http://127.0.0.1:8767/?inspect=1")
+                page.goto("http://127.0.0.1:8080/?play=1&inspect=1")
                 page.locator("#action:visible").wait_for()
                 if scenario.get("lap"):
                     verify_zoom(page)

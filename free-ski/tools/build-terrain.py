@@ -38,7 +38,7 @@ def generate():
     # Mapbox interpolates from samples at integer DEM pixel coordinates.
     samples = np.arange(TILE_SIZE) / TILE_SIZE
     count = 0
-    for zoom in range(10, 15):
+    for zoom in range(7, 15):
         n = 1 << zoom
         west, north = tile_coords(ORIGIN_LON - RADIUS / LON_METRES, ORIGIN_LAT + RADIUS / LAT_METRES, zoom)
         east, south = tile_coords(ORIGIN_LON + RADIUS / LON_METRES, ORIGIN_LAT - RADIUS / LAT_METRES, zoom)

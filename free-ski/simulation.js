@@ -258,7 +258,7 @@ export function newSession(world) {
     const curvature=Math.min(1.58,(8.2+.46*planar)/Math.max(2.7,planar));
     const requested=-p.edge*engagement*curvature*(1-.24*p.tuck)*(1-.32*p.brake);
     const normal=1/Math.hypot(1,gx,gz);
-    const capacity=16.6*normal*(1-.19*p.fatigue)+1.8*p.brake;
+    const capacity=(world.surveyed?17:16.6)*normal*(1-.19*p.fatigue)+1.8*p.brake;
     // Some edge pressure is already holding the skis across the fall line.
     const sideAcceleration=planar>.01?(downX*p.vz-downZ*p.vx)/planar:0;
     const demand=requested*planar;
@@ -324,8 +324,11 @@ export function newSession(world) {
     const {x:oldX,y:oldY,z:oldZ}=p;
     const speedBefore=Math.hypot(p.vx,p.vz);
     const oldGround=world.height(p.x,p.z);
-    const gx=(world.height(p.x+3,p.z)-world.height(p.x-3,p.z))/6;
-    const gz=(world.height(p.x,p.z+3)-world.height(p.x,p.z-3))/6;
+    // Estimate the turn grade over a few survey cells. Keep exact surface
+    // samples for ski contact so narrow ridges and takeoffs remain intact.
+    const radius=world.surveyed?6:3;
+    const gx=(world.height(p.x+radius,p.z)-world.height(p.x-radius,p.z))/(2*radius);
+    const gz=(world.height(p.x,p.z+radius)-world.height(p.x,p.z-radius))/(2*radius);
     if(!Number.isFinite(oldGround+gx+gz+speedBefore)){
       reset();p.skiSpeed=null;notice('Returned to your drop-in');return true;
     }

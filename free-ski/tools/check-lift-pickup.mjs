@@ -51,7 +51,7 @@ for(const lift of world.lifts){
   results[lift.kind]=(results[lift.kind]??0)+1;
 }
 
-const source=await readFile(new URL('../original-map/index.html',import.meta.url),'utf8');
+const source=await readFile(new URL('../../index.html',import.meta.url),'utf8');
 const embedded=source.split('\n').find(line=>line.startsWith('const EMBEDDED_OSM ='));
 const osm=JSON.parse(embedded.slice(embedded.indexOf('{'),embedded.lastIndexOf('}')+1));
 const lifts=osm.elements.filter(el=>el.type==='way'&&el.geometry&&el.tags?.aerialway&&

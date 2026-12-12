@@ -1,6 +1,5 @@
 import * as T from './vendor/three.module.min.js';
 import {clamp} from './world.js';
-import {mountainLight,sunVector} from './mountain-light.js';
 
 const contactPoints=[-.72,0,.74];
 const edgeWidth=.053;
@@ -59,13 +58,11 @@ export function addContactShadow(scene,ground){
   const geometry=new T.CircleGeometry(1,16).rotateX(-Math.PI/2);
   const local=geometry.attributes.position.array.slice(),position=geometry.attributes.position;
   const material=new T.MeshBasicMaterial({map:tex,transparent:true,depthWrite:false,polygonOffset:true,polygonOffsetFactor:-1});
-  const shadow=new T.Mesh(geometry,material),cast=new T.Mesh(geometry.clone(),material.clone());
+  const shadow=new T.Mesh(geometry,material);
   shadow.frustumCulled=false;
-  cast.frustumCulled=false;
-  scene.add(shadow,cast);
-  let sunX,sunY,sunZ;
-  function setLight(name){[sunX,sunY,sunZ]=sunVector(mountainLight[name]);}
-  setLight('day');
+  scene.add(shadow);
+  let strength=.78;
+  function setLight(name){strength={day:.78,dawn:.64,dusk:.61,night:.43}[name];}
   function project(mesh,cx,cz,yaw,width,length,opacity){
     const centre=ground(cx,cz);
     mesh.visible=centre!==null;
@@ -84,11 +81,8 @@ export function addContactShadow(scene,ground){
   }
   function update(skier){
     const opacity=(1-clamp(skier.air/.8,0,1))*(1-skier.seat);
-    if(skier.mode==='lift'||opacity<.04){shadow.visible=cast.visible=false;return;}
-    project(shadow,skier.x,skier.z,skier.yaw,.47,1.12,opacity*.79);
-    const reach=.62/Math.max(.24,sunY);
-    const angle=Math.atan2(sunX,sunZ);
-    project(cast,skier.x-sunX*reach,skier.z-sunZ*reach,angle,.62,.82+reach*.50,opacity*.64);
+    if(skier.mode==='lift'||opacity<.04){shadow.visible=false;return;}
+    project(shadow,skier.x,skier.z,skier.yaw,.47,1.12,opacity*strength);
   }
   return {update,setLight};
 }

@@ -163,13 +163,13 @@ const freeSkiGame=(()=>{
       return {
         type:'raster-dem',
         tiles:[new URL('assets/dem/',base).href+'{z}/{x}/{y}.png'],
-        tileSize:512,encoding:'terrarium',minzoom:10,maxzoom:14,
+        tileSize:512,encoding:'terrarium',minzoom:7,maxzoom:14,
         bounds:[...coordinate(-8000,8000),...coordinate(8000,-8000)],
         attribution:'Terrain © Mapzen and USGS contributors'
       };
     },
     stageSnow(map){
-      if(!play)return;
+      if(HV)return;
       // Use the game’s winter imagery while the original snow layers bake.
       for(const [index,[name,radius]] of [['far',28000],['near',4800]].entries()){
         const id=previewLayers[index];
@@ -252,6 +252,7 @@ const freeSkiGame=(()=>{
         },
         connect(controls){
           game=controls;
+          if(state.light!=="day")game.setLight(state.light);
           for(const control of sceneryControls)game.showScenery(control.dataset.fx,control.checked);
           document.documentElement.dataset.skiReady='';
         }
@@ -300,8 +301,9 @@ const freeSkiGame=(()=>{
   #sideTog svg{transition:transform .25s ease}
   #app.collapsed #sideTog svg{transform:rotate(180deg)}
   #map{flex:1;position:relative}
-  .real #map .mapboxgl-canvas{filter:contrast(1.07) saturate(1.12) brightness(1.01)}
-  .real #map .mapboxgl-marker{display:none!important}
+  html.real #app #legend{display:none!important}
+  html.real #tools #landscape{background:#e4eff7;color:#17324b}
+  .real #map .mapboxgl-canvas{filter:contrast(1.035) saturate(0.96)}
   #vig{position:absolute;inset:0;pointer-events:none;z-index:0;opacity:0;transition:opacity .4s;background:radial-gradient(ellipse at 50% 45%,rgba(0,0,0,0) 55%,rgba(8,14,28,.32) 100%)}
   .real #vig{opacity:1}
   /* startup: hold the camera inside a cloud bank while imagery, snow and trees load, then dive through it */
@@ -601,10 +603,10 @@ html.res-heavenly #fctl{display:none!important}
 
     <h3 class="first">Time of day</h3>
     <div class="seg c4" id="timebar">
-      <button data-t="dawn"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M17 18a5 5 0 0 0-10 0"/><path d="M12 2v7M4.2 10.2l1.4 1.4M1 18h2M21 18h2M18.4 11.6l1.4-1.4M23 22H1M8 6l4-4 4 4"/></svg>Dawn</button>
-      <button data-t="day" class="on"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M2 12h2M20 12h2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/></svg>Daylight</button>
-      <button data-t="dusk"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M17 18a5 5 0 0 0-10 0"/><path d="M12 9V2M4.2 10.2l1.4 1.4M1 18h2M21 18h2M18.4 11.6l1.4-1.4M23 22H1M16 5l-4 4-4-4"/></svg>Dusk</button>
-      <button data-t="night"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8z"/></svg>Night</button>
+      <button data-t="dawn" aria-pressed="false"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M17 18a5 5 0 0 0-10 0"/><path d="M12 2v7M4.2 10.2l1.4 1.4M1 18h2M21 18h2M18.4 11.6l1.4-1.4M23 22H1M8 6l4-4 4 4"/></svg>Dawn</button>
+      <button data-t="day" aria-pressed="true" class="on"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M2 12h2M20 12h2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/></svg>Daylight</button>
+      <button data-t="dusk" aria-pressed="false"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M17 18a5 5 0 0 0-10 0"/><path d="M12 9V2M4.2 10.2l1.4 1.4M1 18h2M21 18h2M18.4 11.6l1.4-1.4M23 22H1M16 5l-4 4-4-4"/></svg>Dusk</button>
+      <button data-t="night" aria-pressed="false"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8z"/></svg>Night</button>
     </div>
 
     <nav class="tabs" role="tablist">
@@ -671,12 +673,12 @@ html.res-heavenly #fctl{display:none!important}
       </div>
       <h3>Look</h3>
       <div class="list">
-      <label class="row"><div>Realistic look<small>No map graphics · film colour grade</small></div><span class="tog"><input type="checkbox" id="realTog"><span></span></span></label>
+      <label class="row"><div>Realistic look<small>Film colour grade · optional map layers</small></div><span class="tog"><input type="checkbox" id="realTog"><span></span></span></label>
       </div>
       <h3>Weather</h3>
       <div class="list">
       <label class="row"><div>Low clouds<small>Drifting over the crest</small></div><span class="tog"><input type="checkbox" data-fx="clouds" checked><span></span></span></label>
-      <label class="row"><div>Snowfall<small>Particle effect</small></div><span class="tog"><input type="checkbox" data-l="snow" checked><span></span></span></label>
+      <label class="row"><div>Snowfall<small>Particle effect</small></div><span class="tog"><input type="checkbox" data-l="snow"><span></span></span></label>
       </div>
       <h3>Animation</h3>
       <div class="list">
@@ -690,6 +692,7 @@ html.res-heavenly #fctl{display:none!important}
   </aside>
 
   <div id="map">
+    <div id="terrainCanvas" style="position:absolute;inset:0"></div>
     <button class="fl" id="sideTog" title="Hide panel ( \ )" aria-label="Toggle side panel"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="m15 18-6-6 6-6"/></svg></button>
     <div id="intro"><canvas></canvas><div class="cap"><b class="ttl" aria-label="Palisades Tahoe"><span class="k">Olympic Valley · California</span><span class="t1">Palisades</span><span class="t2">Tahoe</span></b><div class="tix" id="introTix"><div class="stub"><small id="tixDow"></small><b id="tixDay"></b><small id="tixMon"></small></div><div class="bd"><div class="hd"><span id="tixHd">ON THE MOUNTAIN TODAY</span><i>LIVE</i></div><div class="row"><div class="st"><b><span id="tixD">–</span><sup>″</sup></b><em>Snow depth</em></div><div class="st"><b><span id="tixT">–</span><sup>°F</sup></b><em>Air temp</em></div><div class="st" id="tixNs"><b><span id="tixN">–</span><sup>″</sup></b><em>New · 24h</em></div></div><div class="ft" id="tixFt">Checking the snow stake at 8,010′…</div></div></div><span id="introMsg">Flying in over the Sierra…</span><div class="bar"><i id="introBar"></i></div><span class="skip">click to skip</span></div><div class="fact" aria-live="polite"><small>Did you know</small><p id="introFact"></p></div></div>
     <div class="fl" id="loading">Loading runs &amp; lifts…</div>
@@ -740,6 +743,7 @@ html.res-heavenly #fctl{display:none!important}
     <button class="fl" id="fsChooseTrail" type="button">Choose trail</button>
     <button class="fl" id="fsReturn" type="button">Return to skier <kbd>M</kbd></button>
     <div class="fl" id="tools">
+      <button id="landscape" title="Toggle landscape and trail map" aria-label="Landscape view" aria-pressed="false" disabled><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"><path d="M2 19 10 5l5 9 3-5 5 10Z M7 11l3 1 2-2"/><circle cx="18" cy="5" r="2"/></svg></button>
       <button id="freeSkiZoomIn" title="Zoom in" aria-label="Zoom in">+</button>
       <button id="freeSkiZoomOut" title="Zoom out" aria-label="Zoom out">−</button>
       <button id="orbit" title="Orbit the view" aria-label="Orbit"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M21 12a9 9 0 1 1-3-6.7"/><path d="M21 3v6h-6"/></svg></button>
@@ -760,6 +764,7 @@ html.res-heavenly #fctl{display:none!important}
   <h4>What you're looking at</h4>
   <ul>
     <li><b>Terrain &amp; snow:</b> real elevation data with satellite imagery that's re-coloured in the browser to show snow cover. Deeper snow builds up on higher, north-facing and gentler slopes, just as it would on the mountain.</li>
+    <li id="surveyNote"><b>Olympic Valley and Alpine Meadows</b> use a USGS 3DEP one-meter survey sampled into a Blender terrain model. Wind drifts and local snow thickness are simulated. Change the depth slider to reshape the snow across both ski areas.</li>
     <li><b>Live snow depth:</b> the slider starts at the latest hourly reading from the USDA NRCS SNOTEL station on the mountain (Palisades Tahoe, #784, 8,010 ft), converted to a mid-mountain depth.</li>
     <li><b>Runs &amp; lifts:</b> trails, difficulty ratings and lifts come from OpenStreetMap. Run lines are oriented downhill, and clicking one shows its length, vertical drop and gradient profile.</li>
     <li><b>The forest:</b> a few hundred thousand snow-laden firs, placed where the satellite imagery shows trees (lighter ones out across the Tahoe basin), with clearings cut along the runs and lift lines.</li>
@@ -796,7 +801,7 @@ const RESORT_ID=/[?&]resort=heavenly\b/.test(location.search)?'heavenly':'palisa
 const RES_BASE=/\/_director\//.test(location.pathname)?'../resorts/':'resorts/';
 const HV=RESORT_ID!=='heavenly'?null:{
   lat:38.94, home:'california', osm:'heavenly-osm.json', townUrl:'heavenly-town.json', town:null,
-  bbox:[38.905,-119.965,38.975,-119.87], far:[38.80,-120.25,39.23,-119.56], origin:[-119.915,38.94],
+  bbox:[38.905,-119.965,38.975,-119.87], origin:[-119.915,38.94],
   baseM:1906, summitM:3068, midM:2490,
   snotel:{id:'518:CA:SNTL', elevM:2603, ft:'8,540′', page:'https://wcc.sc.egov.usda.gov/nwcc/site?sitenum=518'},
   peaks:[
@@ -882,13 +887,14 @@ const PEAKS = HV ? HV.peaks : [
 
 const AREAS = HV ? HV.areas : {
   overview: {center:[-120.2545,39.1745], zoom:12.75, pitch:64, bearing:-100},
-  palisades:{center:[-120.2575,39.1895], zoom:13.75, pitch:67, bearing:-92},
+  palisades:{center:[-120.2575,39.1895], zoom:14.05, pitch:76, bearing:-106},
   alpine:   {center:[-120.2420,39.1570], zoom:13.85, pitch:67, bearing:-150},
   kt22:     {center:[-120.2416,39.1835], zoom:14.9, pitch:72, bearing:-60},
+  fingers:  {center:[-120.24057,39.18911], zoom:17.1, pitch:55, bearing:-85},
   granite:  {center:[-120.2830,39.1970], zoom:14.4, pitch:70, bearing:-100},
   ward:     {center:[-120.2455,39.1500], zoom:14.4, pitch:70, bearing:-150},
 };
-const BBOX = HV ? HV.bbox : [39.145,-120.305,39.225,-120.205];
+const BBOX = HV ? HV.bbox : [39.129,-120.305,39.225,-120.205];
 
 // ---------- token ----------
 function getToken(){
@@ -948,12 +954,30 @@ async function loadOSM(){
 
 // ---------- map ----------
 let map, data, hoverId=null, selected=null;
-const state = {diff:{easy:true,int:true,adv:true,exp:true}, view:'photo', light:'day'};
+const requestedLight=new URLSearchParams(location.search).get('light');
+const state = {diff:{easy:true,int:true,adv:true,exp:true}, view:'photo',
+  light:['day','dawn','dusk','night'].includes(requestedLight)?requestedLight:'day'};
+function syncTimeControls(){
+  for(const button of document.querySelectorAll('#timebar button')){
+    const active=button.dataset.t===state.light;
+    button.classList.toggle('on',active);
+    button.setAttribute('aria-pressed',String(active));
+  }
+  const link=document.getElementById('fsPlay');
+  if(link&&!freeSkiGame.play)link.href='?play=1&light='+state.light;
+}
+syncTimeControls();
 
 // ---------- startup: through the clouds ----------
 // The map loads in stages (imagery, runs, a ~6 s snow bake, trees/rocks, then the wider basin). Rather than show
 // that happening, the camera waits at the final view inside a cloud bank, drifting slowly forward, and only dives
 // through once the resort is ready (or after a hard cap, or on click).
+let stationRequest;
+function hourlyConditions(){
+  const day=n=>new Date(Date.now()-n*864e5).toISOString().slice(0,10);
+  return stationRequest??=fetch('https://wcc.sc.egov.usda.gov/awdbRestApi/services/v1/data?stationTriplets='+(HV?HV.snotel.id:'784:CA:SNTL')+'&elements=SNWD,TOBS&duration=HOURLY&beginDate='+day(3)+'&endDate='+day(-1))
+    .then(r=>r.ok?r.json():null).catch(()=>null);
+}
 const Intro={on:true, phase:'wait', t0:performance.now(), flags:{}, nearP:0, prog:0, tilesOK:0, puffs:[], spr:[], fog:1, rt:0};
 Intro.flag=k=>{ Intro.flags[k]=true; };
 Intro.done=()=>{ const el=document.getElementById('intro'); if (el) el.remove(); Intro.on=false; Intro.phase='off'; };
@@ -1002,9 +1026,7 @@ function introConditions(){
   const reduce=matchMedia('(prefers-reduced-motion: reduce)').matches;
   const count=(el,to,dec)=>{ if (reduce){ el.textContent=to.toFixed(dec); return; } const t0=performance.now(), D=900;
     const step=t=>{ const u=Math.min(1,(t-t0)/D), e=1-Math.pow(1-u,3); el.textContent=(to*e).toFixed(dec); if (u<1 && document.getElementById('introTix')) requestAnimationFrame(step); }; requestAnimationFrame(step); };
-  const day=n=>new Date(Date.now()-n*864e5).toISOString().slice(0,10);
-  fetch('https://wcc.sc.egov.usda.gov/awdbRestApi/services/v1/data?stationTriplets='+(HV?HV.snotel.id:'784:CA:SNTL')+'&elements=SNWD,TOBS&duration=HOURLY&beginDate='+day(3)+'&endDate='+day(-1))
-    .then(r=>r.ok?r.json():null).then(j=>{
+  hourlyConditions().then(j=>{
       const get=c=>(j?.[0]?.data||[]).find(e=>e.stationElement?.elementCode===c)?.values?.filter(v=>v.value!=null)||[];
       const D=get('SNWD').filter(v=>v.value>=0), T=get('TOBS'); if (!D.length) throw 0;
       const last=D.at(-1), t1=new Date(last.date.replace(' ','T')).getTime();
@@ -1024,6 +1046,7 @@ function introConditions(){
 function introGo(why){
   if (Intro.phase!=='wait' || !map) return; Intro.phase='lift'; Intro.why=why; Intro.lt=performance.now();
   // pop up above the cloud deck (tiles at that height are few and load fast), then dive back down to the resort
+  if(BACK_VIEW)return; // Keep deep links on their loaded high-resolution terrain.
   const A=AREAS[HOME]; map.jumpTo({center:[A.center[0]+0.012,A.center[1]-0.018], zoom:A.zoom-1.6, pitch:48, bearing:A.bearing+28});
 }
 function introFrame(now){
@@ -1036,9 +1059,9 @@ function introFrame(now){
   if (map && (Intro.rt+=dt)>0.25){ Intro.rt=0; Intro.tilesOK=map.loaded&&map.areTilesLoaded()?Intro.tilesOK+1:0; }
   const target=Math.min(1,(F.style?0.08:0)+(F.data?0.1:0)+0.55*(F.near?1:Intro.nearP)+(F.far?0.12:0)+(Intro.tilesOK>1?0.15:0));
   Intro.prog+=(target-Intro.prog)*Math.min(1,dt*3); const bar=document.getElementById('introBar'); if (bar) bar.style.width=(Intro.prog*100).toFixed(1)+'%';
-  if (Intro.phase==='wait' && ((F.style&&F.data&&F.near&&Intro.tilesOK>1&&(F.far||el_t>9000)) || el_t>16000)) introGo('ready');
+  if (Intro.phase==='wait' && ((F.style&&F.data&&(F.near||el_t>2400)) || el_t>8000)) introGo('ready');
   if (Intro.phase==='lift' && ((map.areTilesLoaded()&&now-Intro.lt>400) || now-Intro.lt>1600)){
-    Intro.phase='reveal'; Intro.rv=now; if (BACK_VIEW) map.flyTo({...BACK_VIEW, duration:5200, essential:true}); else fly(HOME,5200);
+    Intro.phase='reveal'; Intro.rv=now; if (!BACK_VIEW) fly(HOME,1800);
     // a fresh bank of cloud just ahead, spread wide so it streams past the edges as we dive
     Intro.puffs.forEach((p,k)=>{ if (k>=34){ p.dead=true; return; } Intro.spawn(p,false); p.z=0.4+Math.random()*2.0; p.r*=0.8; const a=Math.random()*6.28, d=0.55+Math.random()*1.0; p.x=Math.cos(a)*d*1.35; p.y=Math.sin(a)*d*0.85; });
     el.querySelector('.cap').style.opacity=0; el.style.pointerEvents='none'; el.classList.add('go');
@@ -1063,48 +1086,89 @@ function introFrame(now){
 
 const BACK_VIEW=(()=>{ const q=new URLSearchParams(location.search), v=(q.get('view')||'').split(',').map(Number);
   if (q.has('view')){ q.delete('view'); history.replaceState(null,'',location.pathname+(q.size?'?'+q:'')+location.hash); }
-  return v.length===3 && v.every(Number.isFinite) ? {center:[v[0],v[1]], zoom:15.9, pitch:68, bearing:v[2]} : null; })();
-window.leaveFreeSki=()=>{ const c=map.getCenter(); location.href=location.pathname+'?view='+[c.lng.toFixed(5),c.lat.toFixed(5),map.getBearing().toFixed(1)].join(','); };
+  if(![3,5].includes(v.length)||!v.every(Number.isFinite)||Math.abs(v[1])>85)return null;
+  const [lng,lat,bearing,zoom=15.9,pitch=68]=v;
+  return {center:[lng,lat],bearing,zoom:Math.min(22,Math.max(0,zoom)),pitch:Math.min(85,Math.max(0,pitch))};
+})();
+window.leaveFreeSki=()=>{ const c=map.getCenter(); location.href=location.pathname+'?view='+[c.lng.toFixed(5),c.lat.toFixed(5),map.getBearing().toFixed(1)].join(',')+'&light='+state.light; };
 function start(){
   mapboxgl.accessToken = token;
   { const d=Object.getOwnPropertyDescriptor(window,'devicePixelRatio')||Object.getOwnPropertyDescriptor(Window.prototype,'devicePixelRatio'); // hi-DPI: draw at 1.5x, near-indistinguishable on satellite + terrain and ~45% fewer pixels than 2x
     if (d && d.get) try { Object.defineProperty(window,'devicePixelRatio',{configurable:true,get:()=>Math.min(1.5,d.get.call(window)||1)}); } catch(e){} }
   map = new mapboxgl.Map({
-    container:'map', style:'mapbox://styles/mapbox/standard-satellite',
+    transformRequest:url=>mountain?mountain.transform(url):{url},
+    container:'terrainCanvas', style:'mapbox://styles/mapbox/standard-satellite',
     ...(BACK_VIEW||AREAS[HOME]), // load the tiles the intro will land on while the clouds hide it
     ...(freeSkiGame.play?{projection:'mercator',renderWorldCopies:false,maxZoom:24,
       scrollZoom:false,dragPan:false,dragRotate:false,keyboard:false,boxZoom:false,
       doubleClickZoom:false,touchZoomRotate:false,touchPitch:false,maxTileCacheSize:144}:{}),
     maxPitch:85, antialias:true, hash:false,
-    config:{basemap:{lightPreset:'day',showRoadLabels:false,showPointOfInterestLabels:false,showTransitLabels:false,showPlaceLabels:false}}
+    config:{basemap:{lightPreset:state.light,showRoadLabels:false,showPointOfInterestLabels:false,showTransitLabels:false,showPlaceLabels:false}}
   });
   map.on('error', e => {
     const msg=String(e.error&&e.error.message);
     if (msg.match(/401|token/i)){ Intro.done(); localStorage.removeItem('mbx_token'); document.getElementById('token').style.display='grid'; }
-    else console.error('[map]', msg);
+    else if(msg) console.error('[map]', msg.replace(/access_token=[^&\s]+/g,'access_token=[redacted]')); else console.warn('[map] Resource unavailable', e.sourceId||e.type);
   });
   map.on('style.load', onStyle);
-  if (freeSkiGame.play){ Intro.done(); const b=document.getElementById('fsPlay'); if (b){ b.href=location.pathname; b.onclick=e=>{ e.preventDefault(); leaveFreeSki(); }; b.querySelector('span').innerHTML='Leave Free Ski<small>Back to the full 3D map</small>'; } } else { document.getElementById('fsPlay')?.remove(); introSetup(); }
+  if (freeSkiGame.play){
+    document.getElementById('immX').onclick=window.leaveFreeSki;
+    Intro.done(); const b=document.getElementById('fsPlay'); if (b){ b.href=location.pathname; b.onclick=e=>{ e.preventDefault(); leaveFreeSki(); }; b.querySelector('span').innerHTML='Leave Free Ski<small>Back to the full 3D map</small>'; } } else { if(HV)document.getElementById('fsPlay')?.remove(); introSetup(); }
 }
 
-function onStyle(){
+function loadImg(src,tries=3){ return new Promise(res=>{ const i=new Image(); i.crossOrigin='anonymous'; i.onload=()=>res(i);
+  i.onerror=()=>{ if (tries>1) setTimeout(()=>loadImg(src.replace(/&cb=\d+/,'')+'&cb='+Date.now(),tries-1).then(res),400*(4-tries)); else res(null); }; i.src=src; }); }
+
+
+let localTerrain=false, localPhoto=false, survey;
+async function probeTerrain(){
+  if(!HV){
+    const probe=path=>Promise.race([
+      loadImg('https://api.mapbox.com/v4/'+path+'?access_token='+token,1),
+      new Promise(resolve=>setTimeout(()=>resolve(null),3000))
+    ]);
+    const [dem,photo]=await Promise.all([
+      probe('mapbox.terrain-rgb/14/2719/6250.pngraw'),
+      probe('mapbox.satellite/15/5438/12500@2x.jpg90')
+    ]);
+    localTerrain=!dem;
+    localPhoto=!photo;
+  }
+}
+let mountain=null;
+const mountainReady=token&&!HV?import('./free-ski/resort-snow.js').then(m=>m.loadMountain()).catch(()=>null):Promise.resolve(null);
+let resolveLayers;
+const layersReady=new Promise(resolve=>{resolveLayers=resolve});
+const terrainReady=token?probeTerrain():Promise.resolve();
+async function onStyle(){
+  const [,surveyGrid]=await Promise.all([terrainReady,mountainReady]);
+  if(!surveyGrid)document.getElementById("surveyNote")?.remove();
+  if(surveyGrid){
+    try{
+      const depth=document.querySelector('[data-l=snowcover]').checked?+document.getElementById('depth').value:0;
+      await surveyGrid.bake(depth,freeSkiGame.play||localTerrain);
+      mountain=surveyGrid;
+    }catch(e){console.warn('Using original terrain',e.message);}
+  }
   // Mapbox now refuses the terrain-dem-v1 TileJSON when GL asks with ?secure (403), and its raw tiles decode wrong
   // without it, so the 3D surface comes straight from terrain-rgb: the same tiles our own DEM is sampled from,
   // which also keeps lifts, trees, rocks and skiers seated exactly on the rendered ground.
   const DEM_SRC=()=>({type:'raster-dem',tiles:[`https://api.mapbox.com/v4/mapbox.terrain-rgb/{z}/{x}/{y}.pngraw?access_token=${token}`],tileSize:256,maxzoom:15,encoding:'mapbox'});
-  map.addSource('dem',freeSkiGame.play?freeSkiGame.terrain:DEM_SRC()); // Free Ski: true-scale terrain from the same grid as its physics
+  map.addSource('dem',(freeSkiGame.play||localTerrain)?freeSkiGame.terrain:DEM_SRC()); // Free Ski: true-scale terrain from the same grid as its physics
   const exaggeration=freeSkiGame.play?1:1.3;
   map.setTerrain({source:'dem',exaggeration});
   document.getElementById('ex').value=exaggeration; document.getElementById('exv').textContent=exaggeration.toFixed(1)+'×';
-  map.addSource('hs',DEM_SRC());
+  map.addSource('hs',(freeSkiGame.play||localTerrain)?freeSkiGame.terrain:DEM_SRC());
   map.addLayer({id:'relief',type:'hillshade',source:'hs',slot:'bottom',layout:{visibility:'none'},
     paint:{'hillshade-exaggeration':0.85,'hillshade-shadow-color':'#33405a','hillshade-highlight-color':'#ffffff','hillshade-accent-color':'#5a6b8a','hillshade-illumination-direction':315}});
   map.addLayer({id:'reliefbg',type:'background',slot:'bottom',layout:{visibility:'none'},paint:{'background-color':'#c9cdd2','background-emissive-strength':0.6}},'relief');
 
   applyFog();
   freeSkiGame.stageSnow(map);
+  if(state.view!=='photo')document.querySelector('#views [data-v='+state.view+']').click();
+  tintWinterPreview(state.light);
 
-  loadOSM().then(osm => { data = osmToGeo(osm); addData(); freeSkiGame.ready(map).catch(err=>{ console.error(err); const l=document.getElementById('loading'); l.textContent=err.message; l.style.display='block'; }); Intro.flag('data'); document.getElementById('loading').style.display='none'; })
+  loadOSM().then(osm => { data = osmToGeo(osm); addData(); resolveLayers(); townLight(state.light); freeSkiGame.ready(map).catch(err=>{ console.error(err); const l=document.getElementById('loading'); l.textContent=err.message; l.style.display='block'; }); Intro.flag('data'); document.getElementById('loading').style.display='none'; })
     .catch(err => { document.getElementById('loading').textContent = 'Runs unavailable: '+err.message; });
 
   Intro.flag('style'); // the cloud intro (introFrame) decides when to fly in
@@ -1226,10 +1290,11 @@ function addData(){
 
   addTown();
   addCams();
-  if (document.querySelector('[data-l=snow]').checked) setSnow(true);  // snowfall is on by default
+  syncSnowFall(); if (document.querySelector('[data-l=snow]').checked) setSnow(true);
   addPeaks();
   wireInteractions();
   buildSearch();
+  if(!freeSkiGame.play)for(const c of document.querySelectorAll('[data-l]'))if(!c.checked)c.onchange();
 }
 
 // ---------- village: 3D buildings, plowed roads, parking ----------
@@ -1484,7 +1549,24 @@ function buildSearch(){
 }
 
 // ---------- controls ----------
-function fly(a,dur=3500){ map.flyTo({...AREAS[a],duration:dur,essential:true,curve:1.3}); }
+const lakeButton=document.createElement('button');
+lakeButton.textContent='Lake Tahoe';
+lakeButton.dataset.a='lake';
+if(!HV){
+  const fingers=document.createElement('button');
+  fingers.textContent='The Fingers';
+  fingers.dataset.a='fingers';
+  fingers.title='Close view of the KT-22 survey and simulated snowpack';
+  document.getElementById('areas').append(fingers);
+}
+lakeButton.style.gridColumn=HV?'1 / -1':'span 2';
+document.getElementById('areas').append(lakeButton);
+function fly(a,dur=3500){
+  if(a==='lake'){
+    map.fitBounds([[-120.245,38.885],[-119.84,39.29]],{padding:Math.min(64,map.getCanvas().clientWidth*.09),pitch:0,bearing:0,duration:dur});
+    return;
+  }
+  map.flyTo({...AREAS[a],duration:dur,essential:true,curve:1.3}); }
 document.querySelectorAll('#areas button').forEach(b=>b.onclick=()=>{
   document.querySelectorAll('#areas button').forEach(x=>x.classList.toggle('on',x===b)); stopOrbit(); fly(b.dataset.a);
 });
@@ -1511,12 +1593,13 @@ document.getElementById('snowFall').onclick=()=>{ const c=document.querySelector
 document.querySelectorAll('[data-l]').forEach(inp=>inp.onchange=()=>{
   const on=inp.checked, l=inp.dataset.l;
   if (l==='snow') syncSnowFall();
-  if (l==='runs') vis(['run-areas','run-glow','run-case','run-line','run-stripe','run-arrows','run-hit','run-names'],on);
-  if (l==='runnames') vis(['run-names'],on);
-  if (l==='lifts') vis(['lift-shadow','lift-line','lift-ends','lift-hit','lift-names'],on);
+  if(!data||!map?.getLayer('lift-line'))return;
+  if (l==='runs') vis(['run-areas','run-glow','run-case','run-line','run-stripe','run-arrows','run-hit'],on);
+  if(l==='runnames')vis(['run-names'],on);
+  if (l==='lifts') vis(['lift-shadow','lift-line','lift-ends','lift-hit','lift-names'],on&&!document.documentElement.classList.contains('real'));
   if (l==='peaks') togglePeaks(on);
   if (l==='cams'){ vis(['cam-cone','cam-cone-edge'],on); camMarkers.forEach(m=>m.getElement().style.display=on?'flex':'none'); if(!on) closeCam(); }
-  if (l==='town'){ vis(['lot-bank','lot','road-bank','road','road-mark','road-label','bldg','bldg-roof',...['boarding-walls','boarding-roofs','boarding-footprints'].filter(id=>map.getLayer(id))],on); if (fx.ready) applyVis(); }
+  if (l==='town'){ vis(['lot-bank','lot','road-bank','road','road-mark','road-label','bldg','bldg-roof',...['boarding-walls','boarding-roofs','boarding-footprints'].filter(id=>map.getLayer(id))],on); }
   if (l==='snow') setSnow(on);
 });
 // 0 up to a typical year, 1 at the top of the slider (same curve as the compositor's smoothstep(75,150));
@@ -1526,13 +1609,14 @@ function setSnow(on){
   if (!map.setSnow) return;
   const E=deepOf(window.snowDepthNow??72);  // heavier, bigger flakes as the slider heads for an epic year
   const ski=freeSkiGame.play; // Free Ski: lighter flakes so they don't fill the chase camera
-  map.setSnow(on?{density:ski?.18+.37*E:.55+.4*E,intensity:ski?.34+.31*E:.70+.30*E,color:'#ffffff',opacity:ski?.56:.90,vignette:ski?.07:.25+.25*E,'flake-size':ski?.52+.34*E:.70+.50*E,'center-thinning':ski?.55:.20-.15*E}:null);
+  map.setSnow(on?{density:ski?.18+.37*E:.24+.42*E,intensity:ski?.34+.31*E:.42+.34*E,color:'#ffffff',opacity:ski?.56:.68,vignette:ski?.07:.08+.12*E,'flake-size':ski?.52+.34*E:.45+.35*E,'center-thinning':ski?.55:.42-.18*E}:null);
 }
 document.getElementById('ex').oninput=e=>{const v=+e.target.value; map.setTerrain({source:'dem',exaggeration:v}); document.getElementById('exv').textContent=v.toFixed(1)+'×';};
 
 document.querySelectorAll('#views button').forEach(b=>b.onclick=()=>{
   document.querySelectorAll('#views button').forEach(x=>x.classList.toggle('on',x===b));
   const v=b.dataset.v; state.view=v;
+  if(!map?.getLayer('relief'))return;
   const shaded = v!=='photo';
   vis(['relief','reliefbg'], shaded);
   map.setConfigProperty('basemap','showSatellite',!shaded);
@@ -1549,25 +1633,36 @@ document.querySelectorAll('#views button').forEach(b=>b.onclick=()=>{
   }
 });
 
+function tintWinterPreview(name){
+  for(const id of ['fs-winter-near','fs-winter-far'])if(map.getLayer(id)){
+    map.setPaintProperty(id,'raster-emissive-strength',{day:.78,dawn:.28,dusk:.23,night:.025}[name]);
+    map.setPaintProperty(id,'raster-brightness-max',{day:1,dawn:.88,dusk:.79,night:.44}[name]);
+  }
+}
 const LIGHT={dawn:'dawn',day:'day',dusk:'dusk',night:'night'};
 // Crisp, dry Sierra winter air: cool blue aerial perspective that softens distant ridges.
 const WINTER_FOG={
-  day:  {range:[0.9,7.5],color:'#dbe6f2','high-color':'#4a86d0','horizon-blend':0.09,'space-color':'#1d3f73','star-intensity':0},
-  dawn: {range:[0.8,7],color:'#e8d6d8','high-color':'#7a8fd0','horizon-blend':0.12,'space-color':'#2b2f5e','star-intensity':0.05},
-  dusk: {range:[0.8,7],color:'#e6c2b4','high-color':'#5a5fb0','horizon-blend':0.12,'space-color':'#1a1a44','star-intensity':0.15},
-  night:{range:[0.8,8],color:'#0d1628','high-color':'#0a1430','horizon-blend':0.08,'space-color':'#02050e','star-intensity':0.7},
+  day:  {range:[0.75,5.6],color:'#ccddee','high-color':'#78a6d5','horizon-blend':0.19,'space-color':'#345d93','star-intensity':0},
+  dawn: {range:[0.6,5.1],color:'#ead1cb','high-color':'#7a8fd0','horizon-blend':0.12,'space-color':'#2b2f5e','star-intensity':0.05},
+  dusk: {range:[0.55,4.8],color:'#e4b5aa','high-color':'#5a5fb0','horizon-blend':0.12,'space-color':'#1a1a44','star-intensity':0.15},
+  night:{range:[0.65,5.7],color:'#182947','high-color':'#0a1430','horizon-blend':0.08,'space-color':'#02050e','star-intensity':0.7},
 };
 // Mapbox measures fog from the map centre in multiples of the camera→centre distance. In POV that centre is only
 // only ~250 m ahead of the eye in POV, so widen the range there to keep the far slopes clear.
-let FOG_T='day', FOG_FP=false;
+let FOG_T=state.light, FOG_FP=false;
 function applyFog(fp=FOG_FP){ FOG_FP=fp; const f=WINTER_FOG[FOG_T]; const ski=freeSkiGame.play&&!freeSkiGame.browsing; map.setFog(ski?{...f,range:[1.4,19],'horizon-blend':.16}:fp?{...f,range:[12,20]}:f); }
 window.applyFog=applyFog;
 document.querySelectorAll('#timebar button').forEach(b=>b.onclick=()=>{
-  document.querySelectorAll('#timebar button').forEach(x=>x.classList.toggle('on',x===b));
-  map.setConfigProperty('basemap','lightPreset',LIGHT[b.dataset.t]);
+  state.light=b.dataset.t;
+  syncTimeControls();
+  const url=new URL(location.href);
+  url.searchParams.set('light',state.light);
+  history.replaceState(history.state,'',url);
+  map.setConfigProperty('basemap','lightPreset',LIGHT[state.light]);
   FOG_T=b.dataset.t; applyFog();
   townLight(b.dataset.t);
   freeSkiGame.setLight(b.dataset.t);
+  tintWinterPreview(state.light);
 });
 
 let orbiting=false, raf;
@@ -1581,7 +1676,7 @@ function snowMin(min){
   try{ localStorage.setItem('skimap_snowmin',min?'1':'0'); }catch(e){}
 }
 document.getElementById('snowMin').onclick=()=>snowMin(!document.getElementById('snowbar').classList.contains('min'));
-snowMin(localStorage.getItem('skimap_snowmin')==='1');
+snowMin(localStorage.getItem('skimap_snowmin')!=='0');
 
 // about / explainer dialog
 function aboutOn(on){ document.getElementById('about').classList.toggle('on',on); if (on) document.getElementById('aboutX').focus(); }
@@ -1629,6 +1724,11 @@ if (!token) {
 </script>
 
 <script type="module">
+import {readCache,saveCache} from './terrain-cache.js';
+import {FrameBudget} from './frame-budget.js';
+const budget=new FrameBudget();
+import {computeTerrain} from './terrain-jobs.js';
+import {readTerrain,canopySurvey,basinBounds,lakeMask,groveRandom} from "./alpine.js";
 // ================= three.js effects layer =================
 // Real-elevation 3D lift towers, sagging cables, moving chairs/cabins, skiers and drifting clouds,
 // rendered inside Mapbox's own GL context so terrain correctly occludes them.
@@ -1645,7 +1745,9 @@ const LIFT_SPEC = {
 const fx = { on:{lifts:true, skiers:true, clouds:true, forest:true, rocks:true, moguls:true}, speed:1, ex:1.3, light:'day', ready:false, t:0, last:performance.now() };
 
 // ---------- DEM sampling (Mapbox Terrain-RGB, z14 ≈ 7.5 m/px) ----------
-const tiles = new Map();
+import {revision as surveyRevision} from './free-ski/resort-snow.js';
+import {nativeHeight,patchOffset,crownProfile} from './mountain-detail.js';
+const tiles = new Map(), nativeTiles=new Map();
 const lon2x = (lon,z) => (lon+180)/360*2**z;
 const lat2y = (lat,z) => { const r=lat*Math.PI/180; return (1-Math.log(Math.tan(r)+1/Math.cos(r))/Math.PI)/2*2**z; };
 function loadDEM(z=DEMZ, bb=BBOX){
@@ -1653,6 +1755,27 @@ function loadDEM(z=DEMZ, bb=BBOX){
   const y0=Math.floor(lat2y(bb[2],z)), y1=Math.floor(lat2y(bb[0],z));
   const jobs=[];
   for (let x=x0;x<=x1;x++) for (let y=y0;y<=y1;y++) jobs.push(new Promise(res=>{
+    const g=z===14&&mountain?.baseTile(x,y);
+    if(g){
+      // Ground anchors and horizon rays use bedrock. Snow buries foundations.
+      const id=z+'/'+x+'/'+y,shadow=new Float32Array(256*256);
+      for(let i=0;i<65536;i++){
+        const j=(i>>8)*1024+(i&255)*2;
+        shadow[i]=(g[j]+g[j+1]+g[j+512]+g[j+513])*.25;
+      }
+      tiles.set(id,shadow);nativeTiles.set(id,g);res();return;
+    }
+    if((localTerrain||freeSkiGame.play) && z===14){
+      loadImg('./free-ski/assets/dem/'+z+'/'+x+'/'+y+'.png',1).then(img=>{
+        if(img){
+          const key=z+'/'+x+'/'+y,{native,shadow}=readTerrain(img);
+          tiles.set(key,shadow);
+          nativeTiles.set(key,native);
+        }
+        res();
+      });
+      return;
+    }
     loadImg(`https://api.mapbox.com/v4/mapbox.terrain-rgb/${z}/${x}/${y}.pngraw?access_token=${token}`).then(img=>{ if (!img) return res();
       const c=document.createElement('canvas'); c.width=c.height=256;
       const g=c.getContext('2d',{willReadFrequently:true}); g.drawImage(img,0,0);
@@ -1665,7 +1788,17 @@ function loadDEM(z=DEMZ, bb=BBOX){
 }
 function elev(lon,lat){
   const fx_=lon2x(lon,DEMZ), fy=lat2y(lat,DEMZ), tx=Math.floor(fx_), ty=Math.floor(fy);
-  const t=tiles.get(DEMZ+'/'+tx+'/'+ty); if (!t) return 1900;
+  const key=DEMZ+'/'+tx+'/'+ty;
+  const native=nativeTiles.get(key);
+  if(native)return nativeHeight(native,nativeTiles,DEMZ,tx,ty,fx_-tx,fy-ty);
+  const t=tiles.get(key);
+  if(!t){
+    const far=REGIONS[1].mos;
+    if(!far?.lit.day)return 1900;
+    const sample=[];
+    mosLookup(far,fx_/4,fy/4,sample);
+    return sample[4];
+  }
   const px=(fx_-tx)*256-0.5, py=(fy-ty)*256-0.5;
   const ix=Math.max(0,Math.min(254,Math.floor(px))), iy=Math.max(0,Math.min(254,Math.floor(py)));
   const ax=Math.min(1,Math.max(0,px-ix)), ay=Math.min(1,Math.max(0,py-iy)), v=(i,j)=>t[j*256+i];
@@ -1678,9 +1811,10 @@ function elev(lon,lat){
 //    micro-texture, A = inches of snowpack that spot needs to be buried (≥200: conifer canopy density).
 // 3) A small WebGL compositor turns that into a soft-edged snow layer for any depth → the slider is live.
 // Two regions: the resort at ~1.9 m/px, and the surrounding Sierra/Tahoe basin at ~15 m/px beneath it.
-const SUN_AZ=158*Math.PI/180, SUN_ALT=26*Math.PI/180;
+const SUN_ALT=mountainLight.day.altitude*Math.PI/180;
 // azimuth, altitude (deg): the midday December sun, and a low sun at either end of the day (long shadows, alpenglow)
-const SUNS={day:[158,26], dawn:[118,8], dusk:[238,7]};
+import {mountainLight} from './free-ski/mountain-light.js';
+const SUNS=Object.fromEntries(Object.entries(mountainLight).map(([name,L])=>[name,[L.azimuth,L.altitude]]));
 const MID_M=HV?HV.midM:2300; // depths are quoted at mid-mountain (~7,550 ft)
 const smooth=(a,b,x)=>{ const t=Math.min(1,Math.max(0,(x-a)/(b-a))); return t*t*(3-2*t); };
 const elevFactor=z=>Math.min(1.4,Math.max(0.6,1+(z-MID_M)/900*0.45));
@@ -1688,89 +1822,62 @@ const depthFactor=(z,north,slope)=> elevFactor(z)*(1+0.12*north)*(1-0.75*smooth(
 const yieldUI=async()=>{ await freeSkiGame.whenBrowsing(); await new Promise(r=>setTimeout(r,0)); }; // Free Ski: the bake waits while you ski
 const status=t=>{ const el=document.getElementById('loading'); el.style.display=t?'block':'none'; if (t) el.textContent=t;
   const im=document.getElementById('introMsg'); if (im && Intro.phase==='wait' && t) im.textContent=t.replace(/\s*\d+%$/,'').replace('(resort)','').replace(/\s+…/,'…'); };
-const FAR_BBOX=HV?HV.far:[38.99,-120.62,39.42,-119.93];
 const REGIONS=[
   {name:'resort', bbox:BBOX, satz:15, demz:14, feather:0.45, march:170, forest:true},
-  {name:'basin',  bbox:FAR_BBOX, satz:12, demz:12, feather:0.35, march:220, forest:false},
+  {name:'basin',  bbox:basinBounds, satz:12, demz:12, feather:0.35, march:220, forest:false},
 ];
-
-function boxBlur(src,W,H,r){ // separable running-sum blur
-  const tmp=new Float32Array(W*H), out=new Float32Array(W*H), n=2*r+1;
-  for (let y=0;y<H;y++){ let s=0; const o=y*W;
-    for (let x=-r;x<=r;x++) s+=src[o+Math.min(W-1,Math.max(0,x))];
-    for (let x=0;x<W;x++){ tmp[o+x]=s/n; s+=src[o+Math.min(W-1,x+r+1)]-src[o+Math.max(0,x-r)]; } }
-  for (let x=0;x<W;x++){ let s=0;
-    for (let y=-r;y<=r;y++) s+=tmp[Math.min(H-1,Math.max(0,y))*W+x];
-    for (let y=0;y<H;y++){ out[y*W+x]=s/n; s+=tmp[Math.min(H-1,y+r+1)*W+x]-tmp[Math.max(0,y-r)*W+x]; } }
-  return out;
-}
 
 async function buildMosaic(R){
   const z=R.demz, bb=R.bbox;
   const x0=Math.floor(lon2x(bb[1],z)), x1=Math.floor(lon2x(bb[3],z));
   const y0=Math.floor(lat2y(bb[2],z)), y1=Math.floor(lat2y(bb[0],z));
   const W=(x1-x0+1)*256, H=(y1-y0+1)*256, e=new Float32Array(W*H);
+  R.complete=true;
   for (let ty=y0;ty<=y1;ty++) for (let tx=x0;tx<=x1;tx++){
     const t=tiles.get(z+'/'+tx+'/'+ty);
+    if(!t)R.complete=false;
     for (let j=0;j<256;j++){ const row=((ty-y0)*256+j)*W+(tx-x0)*256; for (let i=0;i<256;i++) e[row+i]=t?t[j*256+i]:1900; }
   }
   const lat=(bb[0]+bb[2])/2*Math.PI/180, px=40075016*Math.cos(lat)/2**z/256;
-  const sl=new Float32Array(W*H), no=new Float32Array(W*H), ao=new Float32Array(W*H);
-  const blur=boxBlur(e,W,H,Math.max(3,Math.round(70/px)));
-  for (let y=0;y<H;y++) for (let x=0;x<W;x++){
-    const k=y*W+x, xl=x>0?x-1:x, xr=x<W-1?x+1:x, yu=y>0?y-1:y, yd=y<H-1?y+1:y;
-    const dE=(e[y*W+xr]-e[y*W+xl])/((xr-xl)*px), dN=-(e[yd*W+x]-e[yu*W+x])/((yd-yu)*px);
-    const inv=1/Math.hypot(dE,dN,1), nx=-dE*inv, ny=-dN*inv, nz=inv, h=Math.hypot(nx,ny)||1;
-    sl[k]=Math.acos(nz)*180/Math.PI; no[k]=(ny/h)*Math.min(1,h*4);
-    ao[k]=Math.min(1.08,Math.max(0.5,1+(e[k]-blur[k])/40));
-  }
-  R.mos={x0,y0,W,H,e,px,sl,no,ao:boxBlur(ao,W,H,2),lit:{}};
+  R.key=R.complete?[R.name,z,...bb,(localTerrain||freeSkiGame.play)&&R.forest?'local':'remote',...(R.forest&&mountain?[surveyRevision]:[])].join('/'):null;
+  const {sl,no,ao}=await computeTerrain('slopes',{W,H,e,px});
+  R.mos={x0,y0,W,H,e,px,sl,no,ao,lit:{}};
   R.mos.lit.day=await lightPass(R,'day');
 }
 // sunlight with soft ray-marched cast shadows for one sun position, normalised so flat ground under the midday sun = 1
 async function lightPass(R,name,quiet){
-  const m=R.mos, {W,H,e,px}=m, az=SUNS[name][0]*Math.PI/180, al=SUNS[name][1]*Math.PI/180;
-  const sv=[Math.sin(az)*Math.cos(al), Math.cos(az)*Math.cos(al), Math.sin(al)];
-  const dx=Math.sin(az), dy=-Math.cos(az), rise=Math.tan(al)*px, norm=Math.sin(SUN_ALT), march=R.march*(name==='day'?1:1.8);
-  const lit=new Float32Array(W*H), every=quiet?15:63;
-  for (let y=0;y<H;y++){
-    for (let x=0;x<W;x++){
-      const k=y*W+x, xl=x>0?x-1:x, xr=x<W-1?x+1:x, yu=y>0?y-1:y, yd=y<H-1?y+1:y;
-      const dE=(e[y*W+xr]-e[y*W+xl])/((xr-xl)*px), dN=-(e[yd*W+x]-e[yu*W+x])/((yd-yu)*px);
-      const inv=1/Math.hypot(dE,dN,1), nx=-dE*inv, ny=-dN*inv, nz=inv;
-      const diff=Math.max(0,nx*sv[0]+ny*sv[1]+nz*sv[2]);
-      let vis=1;
-      if (diff>0){ // march toward the sun; penumbra widens with distance for soft edges
-        const h0=e[k]+2;
-        for (let s=1.5;s<march;s+=1.5){
-          const sx=(x+dx*s+0.5)|0, sy=(y+dy*s+0.5)|0;
-          if (sx<0||sy<0||sx>=W||sy>=H) break;
-          const clear=h0+rise*s-e[sy*W+sx];
-          if (clear>600) break;
-          const c=clear/(3+s*px*0.03);
-          if (c<vis){ vis=Math.max(0,c); if (vis<=0) break; }
-        }
-      }
-      lit[k]=diff*vis/norm;
-    }
-    if ((y&every)===every){
-      if (!quiet) status(name==='day'?`Computing winter sunlight & shadows (${R.name})… ${Math.round(y/H*100)}%`:`Lighting the mountain for ${name}… ${Math.round(y/H*100)}%`);
-      await yieldUI(); }
-  }
-  return boxBlur(lit,W,H,1);
+  const {W,H,e,px}=R.mos;
+  const angle=SUNS[name];
+  const key=R.key&&[R.key,'light',name,...angle,R.march,SUN_ALT].join('/');
+  const cached=await readCache(key,W*H);
+  if(cached instanceof Float32Array){R.lightHits=(R.lightHits||0)+1;return cached;}
+  if(!quiet)status('Computing winter sunlight ('+R.name+')…');
+  const result=await computeTerrain('cast',{W,H,e,px,march:R.march,angle,altitude:SUN_ALT,name});
+  void saveCache(key,result);
+  return result;
 }
 // each time of day is computed once (dawn & dusk in the background after load, or on demand)
 function litFor(R,name,quiet){ const m=R.mos; m.litP=m.litP||{};
-  return m.litP[name]=m.litP[name]||lightPass(R,name,quiet).then(a=>{ m.lit[name]=a; comp.lightTex(R); }); }
-async function ensureLit(name,quiet){ for (const R of REGIONS) if (R.mos) await litFor(R,name,quiet); }
-// snow colour = (skylight * occlusion + sunlight * sun term) * photo micro-texture
-const LIGHT_MIX={day:{li:0,amb:[0.60,0.69,0.85],sun:[0.36,0.345,0.30]}, dawn:{li:1,amb:[0.62,0.64,0.84],sun:[0.80,0.55,0.44]},
-  dusk:{li:2,amb:[0.62,0.62,0.82],sun:[0.86,0.52,0.40]}, night:{li:0,amb:[0.56,0.63,0.86],sun:[0.08,0.09,0.12]}};
+  return m.litP[name]??=lightPass(R,name,quiet).then(a=>{
+    m.lit[name]=a;
+    // Cache late arrivals without overwriting a newer selection.
+    if(fx.light===name){comp.lightTex(R);recomposite();}
+  });
+}
+async function ensureLit(name,quiet){
+  for(const R of REGIONS) if(R.mos?.lit.day&&!R.mos.lit[name]) await litFor(R,name,quiet);
+}
+const LIGHT_MIX={
+  day:   {amb:[.49,.59,.735],sun:[.39,.33,.24]},
+  dawn:  {amb:[.48,.52,.695],sun:[.77,.47,.28]},
+  dusk:  {amb:[.425,.45,.635],sun:[.865,.405,.215]},
+  night: {amb:[.155,.215,.335],sun:[.14,.18,.235]}
+};
 function relight(name){
-  comp.setLight(LIGHT_MIX[name]||LIGHT_MIX.day); if (!snow.blocks.length) return; recomposite();
-  if (name==='dawn'||name==='dusk') if (REGIONS.some(R=>R.mos && !R.mos.lit[name])){
-    status(`Lighting the mountain for ${name}…`);
-    ensureLit(name,false).then(()=>{ status(''); if (fx.light===name) recomposite(); }); }
+  comp.setLight(name);
+  for(const R of REGIONS) if(R.ltex)comp.lightTex(R);
+  if(snow.blocks.length)recomposite();
+  if(name!=='day')void ensureLit(name,true);
 }
 function mosLookup(m,gx,gy,out){ // bilinear at global DEM-zoom tile coords: lit, ao, slope, northness, elevation
   const px=(gx-m.x0)*256-0.5, py=(gy-m.y0)*256-0.5, W=m.W;
@@ -1791,19 +1898,79 @@ const comp=(()=>{
   gl.attachShader(pr,sh(gl.VERTEX_SHADER,`attribute vec2 p; varying vec2 uv; void main(){ uv=vec2(p.x*0.5+0.5,0.5-p.y*0.5); gl_Position=vec4(p,0.,1.); }`));
   gl.attachShader(pr,sh(gl.FRAGMENT_SHADER,`precision highp float;
     uniform sampler2D tex; uniform sampler2D lt; uniform float D; uniform vec4 blk; uniform vec4 box; uniform float fe; varying vec2 uv;
-    uniform vec4 mos; uniform float toDem; uniform float li; uniform vec3 amb; uniform vec3 sunc;
+    uniform vec4 mos; uniform float toDem; uniform vec2 lightStep; uniform vec3 amb; uniform vec3 sunc;
+    float grain(vec2 p){
+      vec3 h=fract(p.xyx*vec3(.1031,.1030,.0973));
+      h+=dot(h,h.yzx+33.33);
+      return fract((h.x+h.y)*h.z);
+    }
+    float field(vec2 p){
+      vec2 i=floor(p), f=fract(p);
+      f=f*f*(3.-2.*f);
+      return mix(mix(grain(i),grain(i+vec2(1,0)),f.x),
+                 mix(grain(i+vec2(0,1)),grain(i+1.),f.x),f.y);
+    }
     void main(){
       float E=smoothstep(75.,150.,D);  // 0 up to a typical year, 1 at the top of the slider
       vec4 s=texture2D(tex,uv); float code=floor(s.a*255.+0.5), cover;
+      if(code==199.){gl_FragColor=vec4(0.);return;}
       if (code<199.5){ float thr=pow(code/199.,2.)*200.; cover=smoothstep(thr*0.8,thr*1.25+3.,D); }
-      else { float t=(code-200.)/55.; float canopy=mix(0.18+0.55*smoothstep(0.,90.,D),0.97,E); cover=mix(1.,canopy,t)*smoothstep(0.,8.,D); }
+      else { float t=(code-200.)/55.; float canopy=mix(.35+.43*smoothstep(0.,65.,D),.94,E); cover=mix(1.,canopy,t)*smoothstep(0.,8.,D); }
       // epic winters: wind-buffed, blinding fresh powder - rocks and texture drown, shade lifts
       vec2 g=mix(blk.xy,blk.zw,uv);
-      // light for this time of day from the DEM mosaic: r/g/b = sun term at day/dawn/dusk, a = sky occlusion
+      // light for this time of day from the DEM mosaic: red = direct light, alpha = sky occlusion
       vec4 L=texture2D(lt,(g/toDem-mos.xy)/mos.zw);
-      float sun=min(1.45,(li<0.5?L.r:(li<1.5?L.g:L.b))*1.5), ao=0.78+0.22*L.a*1.1;
-      vec3 c=(amb*ao+sunc*sun)*(0.8+0.4*s.r); if (code>199.5) c*=vec3(0.93,0.95,1.0);
-      vec3 col=mix(c, c*0.55+vec3(0.44,0.455,0.47), E*0.6);
+      float sun=min(1.45,L.r*1.5), ao=0.78+0.22*L.a*1.1;
+      // Anchor drift crests to projected terrain, continuous across block edges.
+      vec2 p=(g-box.xy)*512.;
+      vec2 wind=mat2(.8,-.6,.6,.8)*p;
+      float bank=field(wind/vec2(58.,23.));
+      float crest=field(wind/vec2(15.,3.6)+bank*3.);
+      float chips=field(p*.39);
+      float steep=smoothstep(.40,.82,s.g);
+      float ledge=steep*smoothstep(.39,.86,.5*chips+.3*crest+.2*bank);
+      float forest=step(199.5,code);
+      float drift=(bank-.5)*.09+(crest-.5)*.075+(chips-.5)*.04;
+      // Trace the canopy towards the current sun. At overview distances
+      // the individual trees are too small for the near shadow atlas.
+      float shade=0.;
+      if(toDem>1.5 && sun>.01){
+        vec2 span=(blk.zw-blk.xy)*512.;
+        vec2 march=lightStep/span;
+        for(int j=1;j<=6;j++){
+          float t=float(j);
+          float density=texture2D(tex,uv+march*t).a;
+          shade=max(shade,smoothstep(.795,.97,density)*(1.-.115*t));
+        }
+        vec2 edge=min(uv,1.-uv)*span;
+        shade*=smoothstep(0.,18.,min(edge.x,edge.y));
+      }
+      // Sun-facing snow ridges brighten while their lee sides pick up sky light.
+      vec2 lightDir=normalize(lightStep);
+      vec2 across=mat2(.8,-.6,.6,.8)*lightDir;
+      float facing=field((wind+across*1.6)/vec2(15.,3.6)+bank*3.)-crest;
+      float powder=smoothstep(6.,74.,D)*(1.-steep)*(1.-forest);
+      float relief=facing*mix(.18,.44,powder);
+      float direct=sun*(1.+drift*1.45+relief)*(1.-.88*shade);
+      vec3 sky=amb*(1.-.10*shade)*pow(ao,2.1)*mix(vec3(.89,.95,1.),vec3(1.),smoothstep(.0,.72,sun));
+      vec3 c=(sky+sunc*direct)*(1.+drift+(s.r-.5)*mix(.35,.2,E));
+      // Exposed outcrops and gaps between crowns retain cool contact shadows.
+      c*=mix(vec3(1.),vec3(.47,.52,.59),ledge*(1.-.68*E));
+      c+=amb*vec3(.015,.035,.063)*max(0.,-relief)*powder;
+      float crown=field(p*.85+bank*2.);
+      c*=1.+forest*(crown-.5)*(.35-.13*E);
+      c*=mix(vec3(1.),vec3(.71,.80,.86),forest*(1.-.55*E));
+      // Preserve chroma and fine contrast where direct sunlight approaches white.
+      float peak=max(c.r,max(c.g,c.b)), hi=max(0.,peak-.83);
+      vec3 col=c*((peak-hi+hi/(1.+5.6*hi))/max(.001,peak));
+      cover*=1.-ledge*(1.-smoothstep(15.,90.,D))*.38*(1.-s.b);
+      // Dark needles remain visible through deep snow, particularly in
+      // basin overviews where individual trees are smaller than a pixel.
+      if(forest>.5){
+        float density=clamp((code-200.)/55.,0.,1.);
+        col*=mix(vec3(1.),vec3(.62,.73,.78),density*(1.-.52*E));
+        if(s.b>.5)cover=max(cover,smoothstep(0.,18.,D)*.88);
+      }
       float ex=min(smoothstep(box.x-fe,box.x+fe,g.x),1.-smoothstep(box.z-fe,box.z+fe,g.x));
       float ey=min(smoothstep(box.y-fe,box.y+fe,g.y),1.-smoothstep(box.w-fe,box.w+fe,g.y));
       gl_FragColor=vec4(col, cover*min(ex,ey)*step(0.5,D));
@@ -1812,23 +1979,34 @@ const comp=(()=>{
   const buf=gl.createBuffer(); gl.bindBuffer(gl.ARRAY_BUFFER,buf);
   gl.bufferData(gl.ARRAY_BUFFER,new Float32Array([-1,-1,1,-1,-1,1,1,1]),gl.STATIC_DRAW);
   const loc=gl.getAttribLocation(pr,'p'); gl.enableVertexAttribArray(loc); gl.vertexAttribPointer(loc,2,gl.FLOAT,false,0,0);
-  const U=n=>gl.getUniformLocation(pr,n), uD=U('D'), uBlk=U('blk'), uBox=U('box'), uFe=U('fe'), uMos=U('mos'), uToDem=U('toDem'), uLi=U('li'), uAmb=U('amb'), uSun=U('sunc');
-  gl.uniform1i(U('tex'),0); gl.uniform1i(U('lt'),1); gl.uniform1f(uLi,0); gl.uniform3f(uAmb,0.60,0.69,0.85); gl.uniform3f(uSun,0.36,0.345,0.30);
+  const U=n=>gl.getUniformLocation(pr,n), uD=U('D'), uBlk=U('blk'), uBox=U('box'), uFe=U('fe'), uMos=U('mos'), uToDem=U('toDem'), uStep=U('lightStep'), uAmb=U('amb'), uSun=U('sunc');
+  gl.uniform1i(U('tex'),0); gl.uniform1i(U('lt'),1); gl.uniform2f(uStep,.9,2.22); gl.uniform3f(uAmb,...LIGHT_MIX.day.amb); gl.uniform3f(uSun,...LIGHT_MIX.day.sun);
   gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL,false); gl.pixelStorei(gl.UNPACK_COLORSPACE_CONVERSION_WEBGL,gl.NONE);
   return {
     upload(img){ const t=gl.createTexture(); gl.bindTexture(gl.TEXTURE_2D,t);
       gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MIN_FILTER,gl.NEAREST); gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MAG_FILTER,gl.NEAREST);
       gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_S,gl.CLAMP_TO_EDGE); gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_T,gl.CLAMP_TO_EDGE);
       gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,gl.RGBA,gl.UNSIGNED_BYTE,img); return t; },
-    lightTex(R){ // RGBA8 at DEM resolution: sun term for day/dawn/dusk (÷1.5) and sky occlusion (÷1.1)
-      const m=R.mos, n=m.W*m.H, d=new Uint8Array(n*4), L=m.lit, a=L.day, b=L.dawn||a, c=L.dusk||a, q=v=>Math.max(0,Math.min(255,Math.round(v)));
-      for (let i=0;i<n;i++){ d[i*4]=q(a[i]/1.5*255); d[i*4+1]=q(b[i]/1.5*255); d[i*4+2]=q(c[i]/1.5*255); d[i*4+3]=q(m.ao[i]/1.1*255); }
+    lightTex(R){
+      // Cache the ray casts on the CPU. Only the active light and occlusion
+      // need GPU storage. Use diffuse light while a new cast is pending.
+      const m=R.mos, a=m.lit[fx.light], n=m.W*m.H;
+      if(R.ltex && R.activeCast===a)return;
+      R.activeCast=a;
+      const d=new Uint8Array(n*2);
+      for(let i=0;i<n;i++){
+        d[2*i]=a?Math.min(255,Math.round(a[i]*170)):0;
+        d[2*i+1]=Math.min(255,Math.round(m.ao[i]*255/1.1));
+      }
       gl.activeTexture(gl.TEXTURE1); if (R.ltex) gl.deleteTexture(R.ltex);
       const t=R.ltex=gl.createTexture(); gl.bindTexture(gl.TEXTURE_2D,t);
       gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MIN_FILTER,gl.LINEAR); gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MAG_FILTER,gl.LINEAR);
       gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_S,gl.CLAMP_TO_EDGE); gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_T,gl.CLAMP_TO_EDGE);
-      gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,m.W,m.H,0,gl.RGBA,gl.UNSIGNED_BYTE,d); gl.activeTexture(gl.TEXTURE0); },
-    setLight(L){ gl.uniform1f(uLi,L.li); gl.uniform3f(uAmb,...L.amb); gl.uniform3f(uSun,...L.sun); },
+      gl.texImage2D(gl.TEXTURE_2D,0,gl.LUMINANCE_ALPHA,m.W,m.H,0,gl.LUMINANCE_ALPHA,gl.UNSIGNED_BYTE,d); gl.activeTexture(gl.TEXTURE0); },
+    setLight(name){
+      const L=LIGHT_MIX[name], [az,alt]=SUNS[name].map(v=>v*Math.PI/180);
+      const step=Math.min(5,1.16/Math.tan(alt));
+      gl.uniform2f(uStep,Math.sin(az)*step,-Math.cos(az)*step); gl.uniform3f(uAmb,...L.amb); gl.uniform3f(uSun,...L.sun); },
     draw(b,D){
       gl.viewport(0,MAXB-b.H,b.W,b.H);
       const m=b.R.mos; gl.activeTexture(gl.TEXTURE1); gl.bindTexture(gl.TEXTURE_2D,b.R.ltex); gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D,b.tex);
@@ -1841,67 +2019,106 @@ const comp=(()=>{
 })();
 
 const BLOCK=3; // 3×3 satellite tiles (@2x) per canvas source
-const snow={blocks:[], on:true, view:'photo', depth:+document.getElementById('depth').value, trees:[], rocks:[], farTrees:[]};
+const snow={blocks:[], on:true, view:'photo', depth:+document.getElementById('depth').value, trees:[], rocks:[], groves:new Map()};
 // a tile that fails is retried with a cache-busting parameter: browsers can keep serving a 403 cached from before
 // a domain was added to the token's URL restrictions, which would otherwise leave holes in the snow
-function loadImg(src,tries=3){ return new Promise(res=>{ const i=new Image(); i.crossOrigin='anonymous'; i.onload=()=>res(i);
-  i.onerror=()=>{ if (tries>1) setTimeout(()=>loadImg(src.replace(/&cb=\d+/,'')+'&cb='+Date.now(),tries-1).then(res),400*(4-tries)); else res(null); }; i.src=src; }); }
-
 async function bakeBlock(R,bx,by,nx,ny){
   const W=nx*512, H=ny*512, z=R.satz, toDem=2**(z-R.demz);
-  const cv=document.createElement('canvas'); cv.width=W; cv.height=H; const g=cv.getContext('2d',{willReadFrequently:true});
-  const imgs=await Promise.all([...Array(nx*ny)].map((_,k)=>loadImg(`https://api.mapbox.com/v4/mapbox.satellite/${z}/${bx+k%nx}/${by+Math.floor(k/nx)}@2x.jpg90?access_token=${token}`)));
-  imgs.forEach((im,k)=>im&&g.drawImage(im,(k%nx)*512,Math.floor(k/nx)*512));
-  const id=g.getImageData(0,0,W,H), p=id.data;
-  // local mean brightness → high-pass "micro-texture" (wind ripples, rocks under the snow, tracks)
-  const bc=document.createElement('canvas'); bc.width=W; bc.height=H; const bgc=bc.getContext('2d',{willReadFrequently:true});
-  bgc.filter='blur(6px)'; bgc.drawImage(cv,0,0); const bd=bgc.getImageData(0,0,W,H).data;
-  const Q=[0,0,0,0,0];
-  for (let y=0;y<H;y++){
-    const gy=(by+y/512)/toDem;
-    for (let x=0;x<W;x++){
-      const i=(y*W+x)*4, r=p[i], gg=p[i+1], b=p[i+2], L=(r+gg+b)/3, Lb=(bd[i]+bd[i+1]+bd[i+2])/3;
-      mosLookup(R.mos,(bx+x/512)/toDem, gy, Q);
-      // the photo's micro-texture only; sunlight, skylight and occlusion are applied by the compositor per time of day
-      const tex=1+Math.max(-0.16,Math.min(0.12,(L-Lb)/255*0.85));
-      const water = (b>gg*1.04 && b>r*1.12 && L<120 && Q[2]<4) || (Q[4]<1901 && Q[2]<6); // open lake water never takes snow; deep Lake Tahoe photographs nearly black, so its surface height (~1,900 m in the terrain data) decides there
-      const tree=water?0:smooth(100,50,L)*(b>gg*1.12?0.3:1);
-      let code;
-      if (water) code=199;
-      else if (tree>0.5){ code=200+Math.round((tree-0.5)*2*55); }
-      else {
-        const need=1+9*smooth(190,95,L)+10*tree;
-        const thr=Math.min(200,need/Math.max(0.05,depthFactor(Q[4],Q[3],Q[2])));
-        code=Math.min(199,Math.round(Math.sqrt(thr/200)*199));
+  const Q=[0,0,0,0,0],random=groveRandom(bx*65537+by);
+  const localMask=localPhoto&&R.forest;
+  const key=R.key&&[R.key,localMask?'survey-mask':'mask',MID_M,z,bx,by,W,H].join('/');
+  let pixels=await readCache(key,W*H*4);
+  if(pixels instanceof Uint8ClampedArray)R.maskHits=(R.maskHits||0)+1;
+  else {
+    const cv=document.createElement('canvas'); cv.width=W; cv.height=H; const g=cv.getContext('2d',{willReadFrequently:true});
+    const imgs=localPhoto&&R.forest?[]:await Promise.all([...Array(nx*ny)].map((_,k)=>loadImg(`https://api.mapbox.com/v4/mapbox.satellite/${z}/${bx+k%nx}/${by+Math.floor(k/nx)}@2x.jpg90?access_token=${token}`)));
+    imgs.forEach((im,k)=>im&&g.drawImage(im,(k%nx)*512,Math.floor(k/nx)*512));
+    const missing=imgs.length===0||imgs.some(im=>!im);
+    if(R.forest&&!HV&&!survey)survey=canopySurvey().catch(()=>null);
+    const mask=R.forest&&survey?(await survey)?.(bx,by,W,H):null;
+    const lakePixels=lakeMask(LAKE_RING,z,bx,by,W,H);
+    const gapNoise=groveRandom(by*65537+bx);
+    // Missing imagery still gets a terrain-driven snow layer. The lower
+    // frequency field provides stands and clearings where no survey exists.
+    const fallback=missing?new Float32Array(Math.ceil(W/8)*Math.ceil(H/8)):null;
+    if(fallback)for(let j=0;j<H;j+=8)for(let i=0;i<W;i+=8)
+      fallback[(j>>3)*(W>>3)+(i>>3)]=vnoise2((bx*512+i)/32,(by*512+j)/32);
+    const id=g.getImageData(0,0,W,H), p=id.data;
+    // local mean brightness → high-pass "micro-texture" (wind ripples, rocks under the snow, tracks)
+    const bc=document.createElement('canvas'); bc.width=W; bc.height=H; const bgc=bc.getContext('2d',{willReadFrequently:true});
+    bgc.filter='blur(6px)'; bgc.drawImage(cv,0,0); const bd=bgc.getImageData(0,0,W,H).data;
+
+    for (let y=0;y<H;y++){
+      if(y && !(y%128))await yieldUI();
+      const gy=(by+y/512)/toDem;
+      for (let x=0;x<W;x++){
+        const i=(y*W+x)*4, r=p[i], gg=p[i+1], b=p[i+2], L=(r+gg+b)/3, Lb=(bd[i]+bd[i+1]+bd[i+2])/3;
+        mosLookup(R.mos,(bx+x/512)/toDem, gy, Q);
+        // the photo's micro-texture only; sunlight, skylight and occlusion are applied by the compositor per time of day
+        const tex=1+Math.max(-0.16,Math.min(0.12,(L-Lb)/255*0.85));
+        const absent=p[i+3]===0;
+        const water=lakePixels[y*W+x] || (!absent && b>gg*1.045 && b>r*1.14 && L<125 && Q[2]<3);
+        // Keep low, flat shoreline terrain eligible for snow. Only open water
+        // gets the reserved no-snow code, regardless of snow depth.
+        const alpine=(1-smooth(2680,3030,Q[4]))*(1-smooth(33,52,Q[2]));
+        const photo=smooth(116,48,L)*(b>gg*1.10 ? .35 : 1);
+        const observed=mask?mask[y*W+x]/255:0;
+        const inferred=absent?(mask?0:fallback[(y>>3)*(W>>3)+(x>>3)]*.76+gapNoise()*.24):photo;
+        const tree=water?0:Math.max(inferred, smooth(.17,.76,observed)*.94)*alpine;
+        let code;
+        if (water) code=199;
+        else if (tree>0.5){ code=200+Math.round((tree-0.5)*2*55); }
+        else {
+          const need=1+9*smooth(190,95,absent?148:L)+10*tree;
+          let retention=depthFactor(Q[4],Q[3],Q[2]);
+          if(mountain&&R.forest)
+            retention=mountain.retention((bx+x/512)/toDem,gy,retention);
+          const thr=Math.min(200,need/Math.max(.05,retention));
+          code=Math.min(198,Math.round(Math.sqrt(thr/200)*199));
+        }
+        p[i]=(tex-0.8)/0.4*255; p[i+1]=Math.min(255,Q[2]*4); p[i+2]=absent?255:0; p[i+3]=code;
       }
-      p[i]=(tex-0.8)/0.4*255; p[i+1]=0; p[i+2]=0; p[i+3]=code;
+    }
+    pixels=p;
+    if((!missing||localMask)&&(!R.forest||HV||mask))void saveCache(key,pixels);
+  }
+  const p=pixels,id=new ImageData(p,W,H);
+  // Jitter an ~9 m grid, retaining gaps in sparse stands.
+  if (R.forest&&!freeSkiGame.play) for (let y=3;y<H;y+=5) for (let x=3;x<W;x+=5){
+    const jx=Math.min(W-1,x+((random()*5)|0)-2), jy=Math.min(H-1,y+((random()*5)|0)-2), a=p[(jy*W+jx)*4+3];
+    if (a>=204 && random()<.37+.60*smooth(204,248,a)) snow.trees.push(bx+jx/512, by+jy/512, (a-200)/55);
+  }
+  // Keep a compact canopy map instead of distributing a fixed number of
+  // trees over the entire lake. Each cell holds one 128 x 128 pixel stand.
+  if (!R.forest){
+    for(let j=0;j<H;j+=128)for(let i=0;i<W;i+=128){
+      const gx=bx*4+(i>>7),gy=by*4+(j>>7);
+      const cell=new Uint8Array(128*128);
+      let count=0;
+      for(let v=0;v<128;v++)for(let u=0;u<128;u++){
+        const code=p[((j+v)*W+i+u)*4+3];
+        if(code<205)continue;
+        cell[v*128+u]=code-200;
+        count++;
+      }
+      if(count)snow.groves.set(gy*16384+gx,cell);
     }
   }
-  // sample conifer positions for the 3D forest (~11 m grid, jittered)
-  if (R.forest&&!freeSkiGame.play) for (let y=3;y<H;y+=6) for (let x=3;x<W;x+=6){
-    const jx=Math.min(W-1,x+((Math.random()*6)|0)-3), jy=Math.min(H-1,y+((Math.random()*6)|0)-3), a=p[(jy*W+jx)*4+3];
-    if (a>=218 && Math.random()<0.85) snow.trees.push(bx+jx/512, by+jy/512, (a-200)/55);
-  }
-  // basin forest: every ~30 m on forested pixels outside the resort box (the resort has its own detailed firs)
-  if (!R.forest&&!freeSkiGame.play){ const k=2**(15-z); for (let y=1;y<H;y+=2) for (let x=1;x<W;x+=2){
-    const jx=Math.min(W-1,x+((Math.random()*2)|0)), jy=Math.min(H-1,y+((Math.random()*2)|0)), a=p[(jy*W+jx)*4+3];
-    if (a<210 || Math.random()>0.9) continue;
-    const tx=(bx+jx/512)*k, ty=(by+jy/512)*k, lon=tx/32768*360-180, lat=Math.atan(Math.sinh(Math.PI*(1-2*ty/32768)))*180/Math.PI;
-    if (lon>BBOX[1] && lon<BBOX[3] && lat>BBOX[0] && lat<BBOX[2]) continue;
-    snow.farTrees.push(tx,ty,(a-200)/55); } }
   // sample cliff-steep ground for rock outcrops (~9 m grid); steeper → more likely, like the Palisades & the Fingers
+  const rockRandom=groveRandom(bx*31337+by);
   if (R.forest&&!freeSkiGame.play) for (let y=2;y<H;y+=5) for (let x=2;x<W;x+=5){
-    const jx=Math.min(W-1,x+((Math.random()*5)|0)-2), jy=Math.min(H-1,y+((Math.random()*5)|0)-2);
+    const jx=Math.min(W-1,x+((rockRandom()*5)|0)-2), jy=Math.min(H-1,y+((rockRandom()*5)|0)-2);
     mosLookup(R.mos,(bx+jx/512)/toDem,(by+jy/512)/toDem,Q); const sl=Q[2];
     if (sl<33 || p[(jy*W+jx)*4+3]===199) continue;
-    if (Math.random()<smooth(33,50,sl)*0.9) snow.rocks.push(bx+jx/512, by+jy/512, sl);
+    if (rockRandom()<smooth(33,50,sl)*0.9) snow.rocks.push(bx+jx/512, by+jy/512, sl);
   }
   return {W,H,tex:comp.upload(id)};
 }
 
 async function buildRegion(R, beforeId){
+  status('Preparing terrain ('+R.name+')…');
   await buildMosaic(R);
-  if (fx.light==='dawn'||fx.light==='dusk') await litFor(R,fx.light,false);
+  if(fx.light!=='day')void litFor(R,fx.light,true);
   comp.lightTex(R);
   const z=R.satz, bb=R.bbox;
   const x0=Math.floor(lon2x(bb[1],z)), x1=Math.floor(lon2x(bb[3],z));
@@ -1923,10 +2140,13 @@ async function buildRegion(R, beforeId){
       coordinates:[[tile2lon(bx),tile2lat(by)],[tile2lon(bx+nx),tile2lat(by)],[tile2lon(bx+nx),tile2lat(by+ny)],[tile2lon(bx),tile2lat(by+ny)]]});
     const before = beforeId && map.getLayer(beforeId) ? beforeId : undefined;
     map.addLayer({id:b.sid,type:'raster',source:b.sid,slot:'bottom',layout:{visibility:snowVisible()?'visible':'none'},
-      paint:{'raster-fade-duration':0,'raster-resampling':'linear','raster-emissive-strength':SNOW_GLOW[fx.light]}}, before);
+      paint:{'raster-fade-duration':0,'raster-resampling':'linear',
+        'raster-opacity':R.forest?['interpolate',['linear'],['zoom'],10.8,0,12.6,1]:1,
+        'raster-emissive-strength':SNOW_GLOW[fx.light]}}, before);
     snow.blocks.push(b); done++; if (R===REGIONS[0]) Intro.nearP=done/blocks.length;
     await yieldUI();
   }
+  console.info('[terrain]',R.name,'cached masks',R.maskHits||0,'of',done,'cached lights',R.lightHits||0);
 }
 
 async function buildSnow(){
@@ -1935,22 +2155,39 @@ async function buildSnow(){
   buildOverviewLandcover(); // trees were sampled while the resort was baked (Free Ski brings its own)
   buildMoguls(); prepareOverviewFade(); Intro.flag('near');
   status('Loading the Tahoe basin…');
+  // Resort fallbacks must not disable the independent basin pass.
   await loadDEM(far.demz, far.bbox);
   await buildRegion(far, snow.blocks[0].sid); // slide the basin layers beneath the resort layers
   buildFarForest();
   status(''); Intro.flag('far'); freeSkiGame.finishSnow();
-  setTimeout(()=>ensureLit('dusk',true).then(()=>ensureLit('dawn',true)),5000); // low-sun lighting, ready before it's asked for
+  // Other illumination presets are calculated on demand and cached separately.
 }
 
-let compRaf=0, pauseT=0;
+let compRaf=0;
 function recomposite(){
   cancelAnimationFrame(compRaf);
-  compRaf=requestAnimationFrame(()=>{
-    for (const b of snow.blocks) comp.draw(b,snow.depth);
-    for (const b of snow.blocks) map.getSource(b.sid)?.play();
-    clearTimeout(pauseT); pauseT=setTimeout(()=>snow.blocks.forEach(b=>map.getSource(b.sid)?.pause()),250);
-    updateForestSnow(); updateRockSnow(); updateMogulSnow(); hero.maskDirty=true; map.triggerRepaint();
-  });
+  const {lng,lat}=map.getCenter();
+  const distance=({R,blk:[x,y,right,bottom]})=>
+    Math.hypot((x+right)/2-lon2x(lng,R.satz),(y+bottom)/2-lat2y(lat,R.satz))/2**R.satz;
+  const queue=snow.blocks.slice().sort((a,b)=>distance(a)-distance(b));
+  let next=0;
+  function batch(){
+    const until=performance.now()+8;
+    if(!next){
+      updateForestSnow(); updateRockSnow(); updateMogulSnow(); hero.maskDirty=true;
+    }
+    while(next<queue.length){
+      const b=queue[next++];
+      comp.draw(b,snow.depth);
+      map.getSource(b.sid)?.play();
+      clearTimeout(b.pauseTimer);
+      b.pauseTimer=setTimeout(()=>map.getSource(b.sid)?.pause(),250);
+      if(performance.now()>=until)break;
+    }
+    map.triggerRepaint();
+    if(next<queue.length)compRaf=requestAnimationFrame(batch);
+  }
+  compRaf=requestAnimationFrame(batch);
 }
 // ---- live snow depth ----------------------------------------------------------------------------------------
 // Palisades' own report sits behind a third-party feed that needs their private key, so read the USDA NRCS SNOTEL
@@ -1962,8 +2199,9 @@ async function fetchLiveSnow(){
   const base='https://wcc.sc.egov.usda.gov/awdbRestApi/services/v1/data?stationTriplets='+SNOTEL.id+'&elements=SNWD';
   for (const [dur,from] of [['HOURLY',3],['DAILY',14]]){
     try{
-      const r=await fetch(`${base}&duration=${dur}&beginDate=${day(from)}&endDate=${day(-1)}`); if (!r.ok) continue;
-      const v=((await r.json())[0]?.data?.[0]?.values||[]).filter(x=>x.value!=null && x.value>=0);
+      const response=dur==='HOURLY'?await hourlyConditions():
+        await fetch(base+'&duration=DAILY&beginDate='+day(from)+'&endDate='+day(-1)).then(r=>r.ok?r.json():null);
+      const v=(response?.[0]?.data?.find(e=>e.stationElement?.elementCode==='SNWD')?.values||[]).filter(x=>x.value!=null && x.value>=0);
       if (v.length) return v.at(-1);
     }catch(e){}
   }
@@ -1999,18 +2237,74 @@ function applyDeepExtras(D){
   if (map.getLayer('road-bank')){ bankW=bankW||map.getPaintProperty('road-bank','line-width'); const k=1+1.1*E; map.setPaintProperty('road-bank','line-width',bankW.map((v,i)=>i>=4&&i%2===0?['*',k,v]:v)); }
   if (document.querySelector('[data-l=snow]')?.checked) setSnow(true);
 }
+let packTimer,cancelPackView;
+function retainPackView(){
+  cancelPackView?.();
+  if(map.isMoving()||map.getZoom()<13||follow.s||orbiting||freeSkiGame.play)return;
+  const center=map.getCenter().toArray(),zoom=map.getZoom();
+  const view={center,zoom,bearing:map.getBearing(),pitch:map.getPitch()};
+  // DEM sources can briefly report sea level while replacing a tile.
+  // Re-anchor only once valid terrain is present, unless the user took over.
+  let scheduled,expiry;
+  const input=['pointerdown','wheel','keydown','touchstart'];
+  function cancel(){
+    clearTimeout(scheduled);clearTimeout(expiry);
+    map.off('sourcedata',check);
+    for(const type of input)window.removeEventListener(type,cancel,true);
+    cancelPackView=null;
+  }
+  function check(e){
+    if(e.sourceId!=='dem')return;
+    clearTimeout(scheduled);
+    scheduled=setTimeout(()=>{
+      if(!map.isSourceLoaded('dem')||!(map.queryTerrainElevation(center)>0))return;
+      cancel();
+      if(!map.isMoving()&&!follow.s&&!orbiting&&(
+        Math.abs(map.getZoom()-zoom)>.001||map.getCenter().distanceTo(center)>.5))
+        map.jumpTo(view);
+    },120);
+  }
+  cancelPackView=cancel;
+  for(const type of input)window.addEventListener(type,cancel,true);
+  map.on('sourcedata',check);
+  expiry=setTimeout(cancel,5000);
+}
+function updatePack(){
+  if(!mountain)return;
+  clearTimeout(packTimer);
+  packTimer=setTimeout(async()=>{
+    const depth=snow.on?snow.depth:0;
+    try{
+      if(!await mountain.bake(depth,freeSkiGame.play||localTerrain))return;
+      retainPackView();
+      for(const id of ['dem','hs']){
+        const source=map.getSource(id);
+        source.setTiles([...source.tiles]);
+      }
+      hero.reset();
+      map.triggerRepaint();
+    }catch(error){console.warn('Resort snowpack update failed',error.message);}
+  },240);
+}
 function setDepth(D){
-  snow.depth=D; window.snowDepthNow=D; applyDeepExtras(D);
+  snow.depth=D; updatePack(); freeSkiGame.previewSnow(snowVisible()&&D>0); window.snowDepthNow=D; applyDeepExtras(D);
   const at=z=>Math.round(D*elevFactor(z));
   document.getElementById('depthv').textContent=`${D}″`;
   document.getElementById('depthd').textContent= D===0 ? 'Bare ground — summer imagery' : `≈${at(HV?HV.baseM:1890)}″ at base · ${D}″ mid · ${at(HV?HV.summitM:2745)}″ summit`;
   recomposite();
 }
 // snow's own albedo: keep it bright in daylight, let the basemap lights take over toward night
-const SNOW_GLOW={day:0.75, dawn:0.35, dusk:0.3, night:0};
-function applySnowLight(){ for (const b of snow.blocks) map.getLayer(b.sid)&&map.setPaintProperty(b.sid,'raster-emissive-strength',SNOW_GLOW[fx.light]); }
+const SNOW_GLOW={day:.75,dawn:.76,dusk:.75,night:.72};
+function applySnowLight(){
+  const name=fx.light;
+  const [az]=SUNS[name];
+  if(map.getLayer('relief')){
+    map.setPaintProperty('relief','hillshade-illumination-anchor','map');
+    map.setPaintProperty('relief','hillshade-illumination-direction',az);
+  }
+  for (const b of snow.blocks) map.getLayer(b.sid)&&map.setPaintProperty(b.sid,'raster-emissive-strength',SNOW_GLOW[fx.light]); }
 const snowVisible=()=>snow.on && snow.view==='photo';
-function applySnow(){ freeSkiGame.previewSnow(snowVisible()&&snow.depth>0); hero.maskDirty=true; for (const b of snow.blocks) map.getLayer(b.sid)&&map.setLayoutProperty(b.sid,'visibility',snowVisible()?'visible':'none'); if (forest.mesh) applyVis(); }
+function applySnow(){ updatePack(); freeSkiGame.previewSnow(snowVisible()&&snow.depth>0); hero.maskDirty=true; for (const b of snow.blocks) map.getLayer(b.sid)&&map.setLayoutProperty(b.sid,'visibility',snowVisible()?'visible':'none'); updateRockSnow(); updateMogulSnow(); if (forest.mesh) applyVis(); }
 
 // ---------- 3D snowy conifer forest ----------
 // One shared low-poly fir (three tiers); vertex colours blend needle green → snow on upward-facing
@@ -2039,6 +2333,7 @@ function firGeometry(){
 // Dark volcanic cliff buttresses standing on every cliff-steep patch of the DEM (the Palisades, the Fingers, the Headwall,
 // Alpine's cliff bands). They run along the contour like a cliff band. Snow caps their ledges as the pack builds,
 // and they sink into it with depth: small rocks vanish in a typical year and only the big walls survive an epic one.
+import {bumpMaterial,bumpGeometry,bumpRow,fractureVertex,graniteFragment} from './slope-forms.js';
 const rocks={mesh:null, geo:null, up:null, tone:null, sinkU:{value:0}, shell:null, shellGeo:null, pillowU:{value:0}};
 const FEATURES=HV?[]:[ // named rock features: label sits on the steepest outcrops near each seed point
   {name:'The Palisades', seed:[-120.2712,39.1818], r:420},
@@ -2052,13 +2347,13 @@ function rockGeometry(){
   const g0=new THREE.BoxGeometry(2,0.8,1,12,4,8); g0.translate(0,0,0); const P=g0.attributes.position.array;
   for (let i=0;i<P.length;i+=3){
     let x=P[i], y=P[i+1], z=P[i+2]+0.5;                         // z: 0 (base) .. 1 (top)
-    const top=0.78+0.16*Math.cos(x*1.2)+0.07*Math.sin(x*4.7+0.8)+0.03*Math.sin(x*13.1); // ragged skyline
+    const top=0.64+0.22*Math.cos(x*1.85)-.13*Math.abs(x)**4+0.07*Math.sin(x*4.7+0.8)+0.03*Math.sin(x*13.1); // ragged skyline
     let zz=-0.5+z*(top+0.5);
     zz+=0.035*Math.sin(zz*28+x*3);                                // terraced ledges
-    const taper=1-0.12*Math.max(0,zz)/Math.max(0.3,top);          // narrower toward the top
+    const taper=1-.24*smooth(-.1,.9,zz)-.22*Math.abs(x)**4;          // narrower toward the top
     const gully=0.3*Math.pow(Math.max(0,Math.sin(x*5.2+1.1)),2);             // vertical gullies cut the face
     y=y*taper*(1-gully*(y>0?1:0.4))+0.12*N(x,y,zz);
-    x=x*(1-0.06*Math.max(0,zz))+0.06*N(zz,x,y);
+    x=x*(1-.18*smooth(-.2,.95,zz))+.065*N(zz,x,y)+.08*zz;
     zz+=0.06*N(y,zz,x)*Math.max(0,zz);
     P[i]=x; P[i+1]=y; P[i+2]=zz;
   }
@@ -2092,32 +2387,26 @@ function snowShell(g0){
 // the cliffs. Staggered ~4 m bumps tilted onto the slope with a steeper downhill face. A fixed seed keeps the
 // fields in the same places every visit. No bumps on bare ground; fresh snow in an epic year softens and fills them.
 const mogul={mesh:null, geo:null, hU:{value:0}, ll:null, sink:null};
-function mogulGeometry(){
-  const g=new THREE.SphereGeometry(1,16,8,0,Math.PI*2,0,Math.PI/2); g.rotateX(Math.PI/2); // dome, top on +z
-  const P=g.attributes.position.array;
-  const C=[];
-  for (let i=0;i<P.length;i+=3){ const z=P[i+2]; P[i+1]+=0.32*z*(1-z); P[i+2]=Math.pow(z,0.8); // lean the crest downhill (+y)
-    const k=Math.min(1,Math.max(0,z/0.6)), w=k*k*(3-2*k); C.push(0.86+0.14*w, 0.9+0.1*w, 0.96+0.04*w); } // cool blue-grey troughs, white crests
-  g.setAttribute('color',new THREE.Float32BufferAttribute(C,3)); g.computeVertexNormals(); return g;
-}
 function buildMoguls(){
   if (!O || !data?.runs) return;
-  clearGroup(groups.moguls); mogul.geo=mogul.geo||mogulGeometry(); mogul.zones=[];
+  mogul.mesh?.material.dispose(); clearGroup(groups.moguls); mogul.mesh=null; mogul.geo=mogul.geo||bumpGeometry(THREE); mogul.zones=[];
   if (!townIdx) buildTownIndex();
   let seed=20261208; const rnd=()=>{ seed=(seed+0x6D2B79F5)|0; let t=Math.imul(seed^seed>>>15,1|seed); t=t+Math.imul(t^t>>>7,61|t)^t; return ((t^t>>>14)>>>0)/4294967296; };
-  const slopeAt=(x,y)=>{ const gx=(groundXY(x+3,y)-groundXY(x-3,y))/6, gy=(groundXY(x,y+3)-groundXY(x,y-3))/6; return [Math.atan(Math.hypot(gx,gy))*180/Math.PI,gx,gy]; };
+  const slopeAt=(x,y)=>{ const gx=(groundXY(x+3,y)-groundXY(x-3,y))/6, gy=(groundXY(x,y+3)-groundXY(x,y-3))/6; return [Math.atan(Math.hypot(gx,gy)/fx.ex)*180/Math.PI,gx,gy]; };
   // ~10 m cells holding a tree: bumps only form on open slopes
   const z15=2**15, TC=0.0001, trees=new Set(), tr=snow.trees||[];
   for (let i=0;i<tr.length;i+=3){ const lon=tr[i]/z15*360-180, lat=Math.atan(Math.sinh(Math.PI*(1-2*tr[i+1]/z15)))*180/Math.PI; trees.add(Math.floor(lon/TC)+','+Math.floor(lat/TC)); }
   const inTrees=(lon,lat)=>trees.has(Math.floor(lon/TC)+','+Math.floor(lat/TC));
   // candidate patch centres: steep open ground beside the black / expert runs
   const cand=[];
+  if(!liftIdx)buildLiftIndex();
   for (const f of data.runs.features){ const p=f.properties;
-    if (p.area || f.geometry?.type!=='LineString' || (p.cls!=='adv'&&p.cls!=='exp')) continue;
+    const marked=/mogul/i.test(p.grooming||'');
+    if (p.area || f.geometry?.type!=='LineString' || /classic|skating/i.test(p.grooming||'') || (!marked&&p.cls!=='adv'&&p.cls!=='exp')) continue;
     for (const [lon,lat] of densify(f.geometry.coordinates,35)){
-      const [x0,y0]=local(lon,lat), a=rnd()*Math.PI*2, r=25+rnd()*70, x=x0+Math.cos(a)*r, y=y0+Math.sin(a)*r;
-      const [sl]=slopeAt(x,y), ll=toLL(x,y); if (sl<24 || sl>36 || inTrees(ll.lng,ll.lat) || onTown(ll.lng,ll.lat)) continue;
-      cand.push({x,y,score:Math.abs(sl-30)/6+rnd()});
+      const [x0,y0]=local(lon,lat), a=rnd()*Math.PI*2, r=marked?rnd()*6:8+rnd()*44, x=x0+Math.cos(a)*r, y=y0+Math.sin(a)*r;
+      const [sl]=slopeAt(x,y), ll=toLL(x,y); if (sl<19 || sl>36 || nearLift(ll.lng,ll.lat)===2 || inTrees(ll.lng,ll.lat) || onTown(ll.lng,ll.lat)) continue;
+      cand.push({x,y,score:Math.abs(sl-27)/7+rnd()-(marked?2:0)});
     }
   }
   cand.sort((a,b)=>a.score-b.score);
@@ -2128,26 +2417,27 @@ function buildMoguls(){
     const [,gx,gy]=slopeAt(P.x,P.y), gl=Math.hypot(gx,gy)||1, dx=-gx/gl, dy=-gy/gl;     // fall line in the map plane
     const along=30+rnd()*60, across=20+rnd()*30, ph=rnd()*6.28;                        // half-lengths, m
     mogul.zones.push({x:P.x,y:P.y,dx,dy,along,across});
-    for (let v=-along, row=0; v<=along; v+=4.8, row++) for (let u=-across+((row&1)?2.7:0)+(rnd()-0.5)*1.5; u<=across; u+=5.4){
+    for (let v=-along, row=0; v<=along; v+=4.2, row++) for (let u=-across+((row&1)?2.25:0); u<=across; u+=4.5){
       if (rnd()<0.08) continue; // the odd gap where a bump got skied off
       const ang=Math.atan2(v/along,u/across), edge=1+0.22*Math.sin(ang*3+ph)+0.12*Math.sin(ang*7+ph*2); // ragged outline
       const rr=Math.hypot(u/across,v/along); if (rr>edge) continue;
-      const ju=u+(rnd()-0.5)*1.8, jv=v+(rnd()-0.5)*1.6, mx=P.x+(-dy)*ju+dx*jv, my=P.y+dx*ju+dy*jv;
-      const ll=toLL(mx,my); if (inTrees(ll.lng,ll.lat) || onTown(ll.lng,ll.lat)) continue;
+      const [ju,jv]=bumpRow(u+(rnd()-.5)*1.04,v+(rnd()-.5)*1.13,ph), mx=P.x+(-dy)*ju+dx*jv, my=P.y+dx*ju+dy*jv;
+      const ll=toLL(mx,my); if (nearLift(ll.lng,ll.lat)===2 || inTrees(ll.lng,ll.lat) || onTown(ll.lng,ll.lat)) continue;
       const [sl,hx,hy]=slopeAt(mx,my); if (sl<18 || sl>40) continue;
-      const fade=1-Math.pow(rr/edge,4), h=(1.0+0.7*rnd())*(0.45+0.55*fade);              // bumps shrink toward the edges
+      const fade=1-Math.pow(rr/edge,4), h=(.53+.72*rnd())*(.23+.77*fade)*(.87+.24*Math.sin(ju*.22+ph+jv*.095));              // bumps shrink toward the edges
       n.set(-hx,-hy,1).normalize(); fl.set(-hx,-hy,0).normalize();
       fl.addScaledVector(n,-fl.dot(n)).normalize(); t.crossVectors(fl,n).normalize();
-      const a=2.4+0.8*rnd(), b=2.0+0.6*rnd();
+      // Adjacent turns build unequal shoulders, sometimes merging into a ridge.
+      const lean=.23*Math.sin(ju*.53+jv*.21+ph)+.26*(rnd()-.5);
+      fl.applyAxisAngle(n,lean); t.crossVectors(fl,n).normalize();
+      const a=2.34+1.22*rnd(), b=2.93+1.26*rnd();
       m4.makeBasis(t.clone().multiplyScalar(a), fl.clone().multiplyScalar(b), n.clone().multiplyScalar(h));
-      m4.setPosition(mx,my,groundXY(mx,my)-0.18*h); M.push(m4.clone()); LL.push(ll.lng,ll.lat); SK.push(0.18*h);
+      m4.setPosition(mx,my,groundXY(mx,my)-.045*h); M.push(m4.clone()); LL.push(ll.lng,ll.lat); SK.push(.045*h);
     }
   }
   mogul.patches=patches.map(p=>{ const ll=toLL(p.x,p.y); return [+ll.lng.toFixed(5),+ll.lat.toFixed(5)]; });
   if (!M.length) return;
-  const mat=new THREE.MeshLambertMaterial({color:0xffffff, emissive:0x1e232b, vertexColors:true});
-  mat.onBeforeCompile=sh=>{ sh.uniforms.uH=mogul.hU;
-    sh.vertexShader=sh.vertexShader.replace('void main() {','uniform float uH;\nvoid main() {').replace('#include <begin_vertex>','#include <begin_vertex>\ntransformed.z*=uH;'); };
+  const mat=bumpMaterial(THREE,mogul.hU,sun.position);
   const mesh=new THREE.InstancedMesh(mogul.geo,mat,M.length); M.forEach((m,i)=>mesh.setMatrixAt(i,m));
   mesh.frustumCulled=false; mogul.mesh=mesh; mogul.ll=Float64Array.from(LL); mogul.sink=Float32Array.from(SK);
   groups.moguls.add(mesh); updateMogulSnow(); snapMoguls(); applyVis();
@@ -2157,7 +2447,7 @@ function buildMoguls(){
 // 1 m bumps vanish into the few-metre gap between our DEM and Mapbox's rendered terrain, whose detail also changes
 // with zoom: re-seat every bump on the rendered surface whenever the map settles.
 function snapMoguls(){
-  const m=mogul.mesh; if (!m || !groups.moguls.visible && fx.ready) return;
+  const m=mogul.mesh; if (!m || map.getZoom()<=13.4) return;
   const a=m.instanceMatrix.array, L=mogul.ll; let moved=0;
   for (let i=0;i<m.count;i++){ const h=map.queryTerrainElevation([L[i*2],L[i*2+1]]); if (h==null) continue;
     const z=h-mogul.sink[i]; if (Math.abs(a[i*16+14]-z)>0.05){ a[i*16+14]=z; moved++; } }
@@ -2165,14 +2455,14 @@ function snapMoguls(){
 }
 // 0..1: how deep inside a bump field a point is (skiers switch to tight zipper-line turns in there)
 function mogulAt(x,y){
-  if (!mogul.zones || !fx.on.moguls || mogul.hU.value<0.05) return 0;
+  if (!snow.on || !mogul.zones || !fx.on.moguls || mogul.hU.value<0.05) return 0;
   for (const z of mogul.zones){ const rx=x-z.x, ry=y-z.y; if (Math.abs(rx)>z.along+z.across || Math.abs(ry)>z.along+z.across) continue;
     const v=rx*z.dx+ry*z.dy, u=-rx*z.dy+ry*z.dx, r=Math.hypot(u/z.across,v/z.along); if (r<1.1) return Math.min(1,(1.1-r)/0.3); }
   return 0;
 }
 // signed sideways offset (m) that would carry a skier on the run line at (x,y), heading h, into a bump field beside it
 function mogulPull(x,y,h){
-  if (!mogul.zones || !fx.on.moguls || mogul.hU.value<0.05) return 0;
+  if (!snow.on || !mogul.zones || !fx.on.moguls || mogul.hU.value<0.05) return 0;
   const cx=Math.cos(h), cy=Math.sin(h);
   for (const z of mogul.zones){ const vx=z.x-x, vy=z.y-y, lon=vx*cx+vy*cy, lat=-vx*cy+vy*cx;
     if (Math.abs(lat)>95 || lon<-z.along || lon>z.along+60) continue;       // ahead of us (or alongside), within reach
@@ -2186,13 +2476,13 @@ function updateMogulSnow(){
 }
 function updateRockSnow(){
   if (!rocks.geo) return;
-  const D=snow.depth, E=deepOf(D), cap=D<=0?0:smooth(0,55,D), col=rocks.geo.attributes.color.array;
-  const rock=[0.25,0.22,0.19], snowC=[1.0,1.0,1.0];
+  const D=snow.on?snow.depth:0, E=deepOf(D), cap=D<=0?0:smooth(0,55,D), col=rocks.geo.attributes.color.array;
+  const rock=[0.235,0.232,0.225], snowC=[1.0,1.0,1.0];
   // flat ledges hold snow first, faces get a speckled rime; in a big year even the walls are plastered
   const thr=0.7-0.3*cap-0.3*E;
   for (let v=0;v<rocks.up.length;v++){
-    const ledge=Math.min(1,Math.max(0,(rocks.up[v]-thr)/0.2)), dust=rocks.spk[v]<0.05+0.25*cap+0.35*E?1:0;
-    const a=Math.min(1,ledge*cap+dust*(0.15+0.75*cap)*cap+E*0.25), t=rocks.tone[v];
+    const ledge=smooth(thr,thr+.25,rocks.up[v]), dust=smooth(.35,.94,rocks.spk[v])*smooth(-.12,.63,rocks.up[v]);
+    const a=Math.min(1,ledge*cap+dust*(.13+.57*cap)*cap+E*.16), t=rocks.tone[v];
     for (let k=0;k<3;k++) col[v*3+k]=rock[k]*t+(snowC[k]-rock[k]*t)*a;
   }
   rocks.geo.attributes.color.needsUpdate=true;
@@ -2202,45 +2492,71 @@ function updateRockSnow(){
   if (rocks.shell) rocks.shell.visible=rocks.pillowU.value>0.05;
 }
 function buildRocks(){
+  const random=groveRandom(31547);
   if (!O || !snow.rocks.length) return;
   if (!townIdx) buildTownIndex(); if (!runIdx) buildRunIndex(); if (!liftIdx && data.lifts) buildLiftIndex();
-  clearGroup(groups.rocks);
+  rocks.mesh?.material.dispose(); rocks.shell?.material.dispose(); clearGroup(groups.rocks);
   rocks.geo=rocks.geo||rockGeometry(); updateRockSnow();
   const r=snow.rocks, n=Math.min(60000,r.length/3), stride=(r.length/3)/n, z15=2**15;
   const mat=new THREE.MeshLambertMaterial({vertexColors:true, flatShading:true, side:THREE.DoubleSide});
   mat.onBeforeCompile=sh=>{ sh.uniforms.uSink=rocks.sinkU;
     sh.vertexShader=sh.vertexShader.replace('void main() {','uniform float uSink;\nvoid main() {')
       .replace('#include <project_vertex>','vec4 mvPosition=vec4(transformed,1.0);\n#ifdef USE_INSTANCING\n  mvPosition=instanceMatrix*mvPosition;\n#endif\n  mvPosition.z-=uSink;\n  mvPosition=modelViewMatrix*mvPosition;\n  gl_Position=projectionMatrix*mvPosition;'); };
+  const shadeStone=mat.onBeforeCompile;
+  mat.onBeforeCompile=sh=>{
+    shadeStone(sh);
+    sh.vertexShader='attribute float surveyWeight; varying vec3 vStone;\n'+sh.vertexShader
+      .replace('#include <begin_vertex>','#include <begin_vertex>\n'+fractureVertex)
+      .replace('mvPosition.z-=uSink;', 'vStone=mvPosition.xyz; mvPosition.z-=uSink*(1.-surveyWeight);');
+    sh.fragmentShader='varying vec3 vStone;\n'+sh.fragmentShader
+      .replace('#include <color_fragment>','#include <color_fragment>\n'+graniteFragment);
+  };
+  // The surveyed area already contains cliff relief and physical snow height.
+  // Do not bury this geometry twice when the pack rises.
+  const weights=new THREE.InstancedBufferAttribute(new Float32Array(n),1);
+  rocks.geo.setAttribute('surveyWeight',weights);
+  rocks.shellGeo.setAttribute('surveyWeight',weights);
   const mesh=new THREE.InstancedMesh(rocks.geo,mat,n);
+  let placed=0;
   const M=new THREE.Matrix4(), q=new THREE.Quaternion(), Z=new THREE.Vector3(0,0,1), V=new THREE.Vector3(), Sc=new THREE.Vector3(), C=new THREE.Color();
   const pts=[];
   for (let k=0;k<n;k++){
     const j=Math.floor(k*stride)*3, lon=r[j]/z15*360-180, lat=Math.atan(Math.sinh(Math.PI*(1-2*r[j+1]/z15)))*180/Math.PI, sl=r[j+2];
     const nr=onRun(lon,lat), nl=liftIdx?nearLift(lon,lat):0;
-    if (onTown(lon,lat) || nr===2 || nl===2 || Math.random()>0.35+0.3*smooth(33,45,sl)){ M.makeScale(0,0,0); mesh.setMatrixAt(k,M); continue; }
+    if (onTown(lon,lat) || nr===2 || nl===2 || random()>0.35+0.3*smooth(33,45,sl))continue;
     const [x,y]=local(lon,lat), gx=(groundXY(x+5,y)-groundXY(x-5,y))/10, gy=(groundXY(x,y+5)-groundXY(x,y-5))/10;
-    const big=smooth(36,54,sl), w=(nr||nl?Math.min(nl?11:14,10+30*big):10+30*big)*(0.8+Math.random()*0.4), hgt=(nl?Math.min(8,5+35*big):5+35*big)*(0.7+Math.random()*0.5);
-    q.setFromAxisAngle(Z,Math.atan2(gy,gx)+Math.PI/2+(Math.random()-0.5)*0.9); // long axis along the contour
-    V.set(x,y,ground(lon,lat)); Sc.set(w/2*(Math.random()<0.5?-1:1), w/2*(0.6+Math.random()*0.5), hgt);
-    M.compose(V,q,Sc); mesh.setMatrixAt(k,M);
-    const tv=0.85+Math.random()*0.3, li=Math.random()<0.35?Math.random()*0.5:0; // some faces carry yellow-green lichen
-    mesh.setColorAt(k,C.setRGB(tv*(1+0.15*li),tv*(1+0.25*li),tv*(1-0.25*li)));
+    const big=smooth(36,54,sl), ridge=vnoise2(x/54,y/54);
+    const w=(nr||nl?Math.min(nl?11:14,10+30*big):10+30*big)*(0.8+random()*0.4), hgt=(nl?Math.min(8,5+35*big):5+35*big)*(0.7+random()*0.5);
+    q.setFromAxisAngle(Z,Math.atan2(gy,gx)+Math.PI/2+(ridge-.5)*.53+(random()-.5)*.32); // long axis along the contour
+    const surveyed=mountain?.weight(r[j]*.5,r[j+1]*.5)??0;
+    weights.setX(placed,surveyed);
+    const relief=hgt*(1-.68*surveyed);
+    V.set(x,y,ground(lon,lat)-(.10+.07*surveyed)*relief);
+    Sc.set(w*(.55-.12*surveyed),w*(.32+random()*.24)*(1-.46*surveyed),relief*(.58+.46*ridge));
+    M.compose(V,q,Sc); mesh.setMatrixAt(placed,M);
+    const tv=0.85+random()*0.3, li=random()<0.35?random()*0.5:0; // some faces carry yellow-green lichen
+    mesh.setColorAt(placed++,C.setRGB(tv*(1+0.15*li),tv*(1+0.25*li),tv*(1-0.25*li)));
     pts.push(lon,lat,sl);
   }
-  mesh.frustumCulled=false; rocks.mesh=mesh; groups.rocks.add(mesh);
-  const smat=new THREE.MeshLambertMaterial({color:0xffffff, emissive:0x4a4f58}); // bright powder: lifted shade so it never reads grey
+  mesh.count=placed; mesh.frustumCulled=false; rocks.mesh=mesh; groups.rocks.add(mesh);
+  const smat=new THREE.MeshLambertMaterial({color:0xe3ecf5}); // bright powder: lifted shade so it never reads grey
   smat.onBeforeCompile=sh=>{ sh.uniforms.uSink=rocks.sinkU; sh.uniforms.uPillow=rocks.pillowU;
+    sh.fragmentShader='varying float vLedge;\n'+sh.fragmentShader.replace('#include <color_fragment>',`#include <color_fragment>
+      if(vLedge<.24)discard;
+      diffuseColor.rgb*=mix(vec3(.54,.63,.75),vec3(1.),smoothstep(.24,.84,vLedge));`);
+    sh.vertexShader='attribute float surveyWeight; varying float vLedge;\n'+sh.vertexShader;
     sh.vertexShader=sh.vertexShader.replace('void main() {','uniform float uSink; uniform float uPillow;\nvoid main() {')
+      .replace('#include <begin_vertex>','#include <begin_vertex>\n'+fractureVertex)
       .replace('#include <project_vertex>',`vec4 wp=vec4(transformed,1.0); vec3 wn=objectNormal;
 #ifdef USE_INSTANCING
   mat3 m=mat3(instanceMatrix); wp=instanceMatrix*wp;
   wn=m*(objectNormal/vec3(dot(m[0],m[0]),dot(m[1],m[1]),dot(m[2],m[2])));
 #endif
   wn=normalize(wn);
-  float up=clamp(wn.z,-1.,1.), k=uPillow*(0.12+0.88*smoothstep(-0.15,0.7,up));   // thick on tops & ledges, thin on faces, none under overhangs
-  wp.xyz+=wn*k; wp.z+=k*0.35*max(up,0.); wp.z-=uSink;
+  float up=clamp(wn.z,-1.,1.), k=uPillow*smoothstep(.22,.88,up)-.19*(1.-smoothstep(.18,.54,up));   // thick on tops & ledges, thin on faces, none under overhangs
+  vLedge=up; wp.xyz+=wn*k; wp.z+=k*0.35*max(up,0.); wp.z-=uSink*(1.-surveyWeight);
   vec4 mvPosition=modelViewMatrix*wp; gl_Position=projectionMatrix*mvPosition;`); };
-  const shell=new THREE.InstancedMesh(rocks.shellGeo,smat,n); shell.instanceMatrix=mesh.instanceMatrix;
+  const shell=new THREE.InstancedMesh(rocks.shellGeo,smat,n); shell.instanceMatrix=mesh.instanceMatrix; shell.count=placed;
   shell.frustumCulled=false; rocks.shell=shell; groups.rocks.add(shell); updateRockSnow(); applyVis();
   // label the named features on the steepest outcrops near each seed
   featMarkers.forEach(m=>m.remove()); featMarkers=[];
@@ -2257,8 +2573,8 @@ function buildRocks(){
 
 function updateForestSnow(){
   if (!forest.geo) return;
-  const D=snow.depth, load=D<=0?0:0.25+0.7*smooth(0,100,D);
-  const needle=[0.10,0.20,0.13], snowC=[0.93,0.96,1.0], bark=[0.22,0.16,0.12];
+  const D=snow.depth, load=D<=0?0:0.14+0.79*smooth(0,100,D);
+  const needle=[0.042,0.115,0.089], snowC=[0.93,0.96,1.0], bark=[0.22,0.16,0.12];
   const E=deepOf(D); forest.deepU.value=E;
   const tint=(geo,frost,ao)=>{ const col=geo.attributes.color.array;
     frost.forEach((f,i)=>{ const o=ao?ao[i]:1, c= f<0?bark : needle.map((n,k)=>{ const v=n+(snowC[k]-n)*Math.min(1,f*load*1.25); return v+(snowC[k]-v)*E*0.85; });
@@ -2376,7 +2692,8 @@ function buildForest(){
   buildCutIndex(); treeHash=new Map();
   clearGroup(groups.forest);
   forest.geo=forest.geo||firGeometry(); updateForestSnow();
-  const t=snow.trees, n=Math.min(HQ?300000:170000,t.length/3), stride=(t.length/3)/n;
+  const random=groveRandom(19461);
+  const t=snow.trees, n=Math.min(HQ?340000:175000,t.length/3), stride=(t.length/3)/n;
   const mat=new THREE.MeshLambertMaterial({vertexColors:true});
   // deep snow: sink each fir into the snowpack and fatten its plastered branches (uDeep 0→1 past a typical year)
   mat.onBeforeCompile=sh=>{ sh.uniforms.uDeep=forest.deepU; sh.uniforms.uNear=forest.nearU;
@@ -2386,20 +2703,38 @@ function buildForest(){
   const mesh=new THREE.InstancedMesh(forest.geo,mat,n);
   const M=new THREE.Matrix4(), q=new THREE.Quaternion(), Z=new THREE.Vector3(0,0,1), V=new THREE.Vector3(), S=new THREE.Vector3(), C=new THREE.Color();
   const z15=2**15;
+  let planted=0;
   for (let k=0;k<n;k++){
     const j=Math.floor(k*stride)*3, lon=t[j]/z15*360-180, lat=Math.atan(Math.sinh(Math.PI*(1-2*t[j+1]/z15)))*180/Math.PI;
-    if (onTown(lon,lat)){ M.makeScale(0,0,0); mesh.setMatrixAt(k,M); continue; }
-    let [x,y]=local(lon,lat); x+=(Math.random()-0.5)*7; y+=(Math.random()-0.5)*7; // break up the sampling grid
+    if (onTown(lon,lat))continue;
+    let [x,y]=local(lon,lat); x+=(random()-0.5)*7; y+=(random()-0.5)*7; // break up the sampling grid
     const cl=vnoise2(x/150,y/150)*0.65+vnoise2(x/48+7.1,y/48+3.3)*0.35; // stands and glades
-    if (cl<0.36 && Math.random()<0.25+2*(0.36-cl)){ M.makeScale(0,0,0); mesh.setMatrixAt(k,M); continue; }
-    const h=(0.65+t[j+2]*0.5)*(0.75+Math.random()*0.5)*(0.82+0.36*cl); // denser canopy → taller stands
-    const rad=3.2*h; // effective canopy radius at skier height
-    if (onPiste(x,y,rad*0.6) || inLandmarkClearing(x,y,rad)){ M.makeScale(0,0,0); mesh.setMatrixAt(k,M); continue; }
+    if (cl<0.30 && random()<0.15+1.7*(0.30-cl))continue;
+    const l2=toLL(x,y);
+    if(onTown(l2.lng,l2.lat))continue;
+    const elevation=elev(l2.lng,l2.lat);
+    const profile=crownProfile(elevation,cl,random());
+    const h=profile.height*(0.65+t[j+2]*0.5)*(0.75+random()*0.5)*(0.82+0.36*cl); // denser canopy → taller stands
+    const rad=3.2*h*profile.width; // effective canopy radius at skier height
+    // Avoid overlapping trunks even where the canopy survey is saturated.
+    const gx=Math.floor(x/TREE_CELL),gy=Math.floor(y/TREE_CELL);
+    let crowded=false;
+    for(let a=gx-1;a<=gx+1&&!crowded;a++)for(let b=gy-1;b<=gy+1&&!crowded;b++){
+      const trees=treeHash.get(a*100003+b);
+      if(!trees)continue;
+      for(let u=0;u<trees.length;u+=3){
+        if((x-trees[u])**2+(y-trees[u+1])**2<(.43*(rad+trees[u+2]))**2){crowded=true;break;}
+      }
+    }
+    if (crowded || onPiste(x,y,rad*0.6) || inLandmarkClearing(x,y,rad))continue;
     { const key=Math.floor(x/TREE_CELL)*100003+Math.floor(y/TREE_CELL); (treeHash.get(key)||treeHash.set(key,[]).get(key)).push(x,y,rad); }
-    q.setFromAxisAngle(Z,Math.random()*6.28); { const l2=toLL(x,y); V.set(x,y,ground(l2.lng,l2.lat)-0.8); } S.set(h*(0.85+Math.random()*0.3),h*(0.85+Math.random()*0.3),h);
-    M.compose(V,q,S); mesh.setMatrixAt(k,M);
-    { const b=0.82+Math.random()*0.32, w=Math.random(); mesh.setColorAt(k,C.setRGB(b*(0.92+0.14*w),b*(1.02+0.06*Math.random()),b*(0.94-0.08*w))); }
+    q.setFromAxisAngle(Z,random()*6.28); V.set(x,y,elevation*fx.ex-.8);
+    const width=h*profile.width;
+    S.set(width*(.85+random()*.3),width*(.85+random()*.3),h);
+    M.compose(V,q,S); mesh.setMatrixAt(planted,M);
+    { const b=0.82+random()*0.32, w=random(); mesh.setColorAt(planted++,C.setRGB(b*profile.warmth*(0.92+0.14*w),b*(1.02+0.06*random()),b*(0.94-0.08*w))); }
   }
+  mesh.count=planted;
   mesh.frustumCulled=false; forest.mesh=mesh; groups.forest.add(mesh);
   buildNearForest(); buildFarForest(); applyVis();
 }
@@ -2419,30 +2754,72 @@ function farFirGeometry(){ // two stacked 6-sided cones, indexed (~14 vertices):
   forest.farFrost=frost; return g;
 }
 function buildFarForest(){
-  if (forest.far){ groups.forest.remove(forest.far); forest.far.dispose(); forest.far=null; }
-  const t=snow.farTrees, FR=REGIONS[1], Qf=[0,0,0,0,0]; if (!O || !t.length || !FR || !FR.mos) return;
-  const zAt=(lon,lat)=>{ mosLookup(FR.mos,lon2x(lon,FR.demz),lat2y(lat,FR.demz),Qf); return Qf[4]*fx.ex; };   // basin DEM (the resort one ends at its bbox)
-  forest.farGeo=forest.farGeo||farFirGeometry(); addPart(forest.farGeo,forest.farFrost); updateForestSnow();
-  const n=Math.min(HQ?380000:90000,t.length/3), stride=(t.length/3)/n;
+  if(forest.far){
+    groups.forest.remove(forest.far);
+    forest.far.dispose();
+    forest.far.material.dispose();
+    forest.far=null;
+  }
+  if(!O||!snow.groves.size||!REGIONS[1].mos||localTerrain)return;
+  forest.farGeo=forest.farGeo||farFirGeometry();
+  addPart(forest.farGeo,forest.farFrost);
+  updateForestSnow();
   const mat=new THREE.MeshLambertMaterial({vertexColors:true});
   mat.onBeforeCompile=sh=>{ sh.uniforms.uDeep=forest.deepU;
     sh.vertexShader=sh.vertexShader.replace('void main() {','uniform float uDeep;\nvoid main() {')
       .replace('#include <begin_vertex>','#include <begin_vertex>\n  transformed.xy*=1.0+uDeep*0.3*smoothstep(4.0,7.0,transformed.z);\n  transformed.z-=uDeep*4.5;');
     treeLook(sh); };
-  const mesh=new THREE.InstancedMesh(forest.farGeo,mat,n);
-  const M=new THREE.Matrix4(), q=new THREE.Quaternion(), Z=new THREE.Vector3(0,0,1), V=new THREE.Vector3(), S=new THREE.Vector3(), C=new THREE.Color();
-  let k2=0;
-  for (let k=0;k<n;k++){
-    const j=Math.floor(k*stride)*3, lon=t[j]/32768*360-180, lat=Math.atan(Math.sinh(Math.PI*(1-2*t[j+1]/32768)))*180/Math.PI;
-    if (townIdx && onTown(lon,lat)) continue;
-    let [x,y]=local(lon,lat); x+=(Math.random()-0.5)*26; y+=(Math.random()-0.5)*26;   // break up the ~30 m sampling grid
-    const ll=toLL(x,y), h=(0.75+t[j+2]*0.5)*(0.75+Math.random()*0.5);
-    q.setFromAxisAngle(Z,Math.random()*6.28); V.set(x,y,zAt(ll.lng,ll.lat)-0.8); S.set(h*(0.85+Math.random()*0.3),h*(0.85+Math.random()*0.3),h);
-    M.compose(V,q,S); mesh.setMatrixAt(k2,M);
-    { const b=0.8+Math.random()*0.3, w=Math.random(); mesh.setColorAt(k2,C.setRGB(b*(0.92+0.14*w),b*(1.02+0.06*Math.random()),b*(0.94-0.08*w))); }
-    k2++;
+  const mesh=forest.far=new THREE.InstancedMesh(forest.farGeo,mat,HQ?210000:90000);
+  mesh.count=0;
+  mesh.frustumCulled=false;
+  groups.forest.add(mesh);
+  forest.cell=null;
+  refreshGroves();
+}
+
+// Expand only the local stands, nearest first. The projected grid and seed
+// are stable when the camera crosses a cell or the terrain scale changes.
+function refreshGroves(){
+  const mesh=forest.far;
+  if(!mesh||map.getZoom()<11.6)return;
+  const {lng,lat}=map.getCenter(),cx=Math.floor(lon2x(lng,14)),cy=Math.floor(lat2y(lat,14));
+  const key=cy*16384+cx;
+  if(key===forest.cell)return;
+  forest.cell=key;
+  const radius=budget.level===2? (HQ?2:1) : (HQ?3:2),nearby=[];
+  for(let j=-radius;j<=radius;j++)for(let i=-radius;i<=radius;i++){
+    const id=key+j*16384+i,cell=snow.groves.get(id);
+    if(cell)nearby.push({cell,id,gx:cx+i,gy:cy+j,d:i*i+j*j});
   }
-  mesh.count=k2; mesh.frustumCulled=false; forest.far=mesh; groups.forest.add(mesh);
+  nearby.sort((a,b)=>a.d-b.d);
+  const M=new THREE.Matrix4(),q=new THREE.Quaternion(),Z=new THREE.Vector3(0,0,1);
+  const V=new THREE.Vector3(),scale=new THREE.Vector3(),color=new THREE.Color(),Q=[];
+  const west=lon2x(BBOX[1],14),east=lon2x(BBOX[3],14),north=lat2y(BBOX[2],14),south=lat2y(BBOX[0],14);
+  let count=0;
+  stands:for(const {cell,id,gx,gy} of nearby){
+    const rand=groveRandom(id);
+    for(let i=0;i<cell.length;i++){
+      if(!cell[i])continue;
+      const density=cell[i]/55;
+      if(rand()>.28+.68*density)continue;
+      const tx=gx+((i%128)+.08+.84*rand())/128,ty=gy+((i>>7)+.08+.84*rand())/128;
+      if(tx>west&&tx<east&&ty>north&&ty<south)continue;
+      mosLookup(REGIONS[1].mos,tx/4,ty/4,Q);
+      if(Q[2]>44||Q[4]<1450)continue;
+      const h=(.70+.61*density)*(.76+rand()*.43);
+      V.set((tx/16384-O.x)/S,(O.y-ty/16384)/S,Q[4]*fx.ex-3.8);
+      q.setFromAxisAngle(Z,rand()*Math.PI*2);
+      scale.set(h*(.83+rand()*.41),h*(.83+rand()*.41),h);
+      mesh.setMatrixAt(count,M.compose(V,q,scale));
+      const tone=.77+rand()*.36;
+      mesh.setColorAt(count,color.setRGB(tone*.9,tone*1.03,tone*.95));
+      if(++count===mesh.instanceMatrix.count)break stands;
+    }
+  }
+  mesh.count=count;
+  mesh.instanceMatrix.needsUpdate=true;
+  if(mesh.instanceColor)mesh.instanceColor.needsUpdate=true;
+  map.triggerRepaint();
 }
 
 // ---------- close-up realism: detailed near firs + "hero ground" ----------
@@ -2520,13 +2897,13 @@ const HERO_VS=`uniform vec3 uCam; uniform float uLift; varying vec3 vP; varying 
 void main(){ vP=position; vN=normal; vec3 c=uCam-position; float d=length(c); vD=d;
   vec3 p=position+c/max(d,1.0)*min(d*0.5,uLift+d*0.006); // pulled toward the camera: wins the depth test, same pixel
   gl_Position=projectionMatrix*modelViewMatrix*vec4(p,1.0); }`;
-const HERO_COMMON=`uniform vec3 uCam; uniform vec3 uSun; uniform vec3 uBox; uniform vec2 uWind; uniform float uK; uniform float uSpark;
+const HERO_COMMON=`uniform vec3 uCam; uniform vec3 uSun; uniform vec3 uBox; uniform vec2 uWind; uniform float uK; uniform float uSpark; uniform float uPowder;
 uniform sampler2D uMask; uniform sampler2D uAux; varying vec3 vP; varying vec3 vN; varying float vD;
 uniform sampler2D uShadow; uniform mat4 uShadowM; uniform float uShadowK; uniform float uShTexel; uniform sampler2D uWell;
 float shadowAt(vec3 p){ // soft 3x3 lookup in the sun's depth map of trees, skiers, lifts and rocks
   if (uShadowK<=0.0) return 0.0;
   vec4 s=uShadowM*vec4(p,1.0); vec3 q=s.xyz/s.w*0.5+0.5;
-  float e=smoothstep(0.0,0.05,q.x)*smoothstep(1.0,0.95,q.x)*smoothstep(0.0,0.05,q.y)*smoothstep(1.0,0.95,q.y); if (e<=0.0) return 0.0;
+  float e=smoothstep(0.0,0.05,q.x)*(1.0-smoothstep(0.95,1.0,q.x))*smoothstep(0.0,0.05,q.y)*(1.0-smoothstep(0.95,1.0,q.y)); if (e<=0.0) return 0.0;
   float sh=0.0; for (int i=0;i<4;i++) for (int j=0;j<4;j++) sh+=step(texture2D(uShadow,q.xy+(vec2(float(i),float(j))-1.5)*uShTexel*0.9).r,q.z-0.0003);
   return sh/16.0*e;
 }
@@ -2540,9 +2917,12 @@ float H(vec2 p,float fp,float snow,float groom,vec2 gd,float rock){
   vec2 q=vec2(dot(p,uWind),dot(p,vec2(-uWind.y,uWind.x)));
   float rp=vn(vec2(q.x/1.05,q.y/6.5)+7.7); rp=1.0-abs(rp*2.0-1.0);
   hs+=0.06*rp*rp*smoothstep(0.3,0.8,vn(p/13.0+9.2))*fw(1.05,fp)*(1.0-groom)+0.012*vn(p/0.28)*fw(0.28,fp);
+  hs*=mix(.66,1.24,uPowder);
+  // Soft overhanging lips on the lee side of wind-packed snow.
+  hs+=.042*uPowder*(1.-groom)*fw(.6,fp)*smoothstep(.4,.84,rp);
   hs-=0.55*texture2D(uWell,(p-uBox.xy)/uBox.z).r; // tree wells: hollows around the trunks
   float a=dot(p,vec2(-gd.y,gd.x));
-  hs+=groom*(0.016*sin(a*19.04)*fw(0.33,fp)+0.03*smoothstep(0.42,0.5,abs(fract(a/4.8)-0.5)));
+  hs+=groom*(0.005*sin(a*69.81)*fw(0.09,fp)+0.004*sin(a*13.09)*fw(0.48,fp)+0.03*smoothstep(0.42,0.5,abs(fract(a/4.8)-0.5)));
   float hg=0.10*vn(p/1.6)+0.035*vn(p/0.45)*fw(0.45,fp);
   float strata=vn(vec2(dot(p,vec2(0.6,0.8))/9.0,vP.z/1.6))*0.9+vn(p/2.6)*0.35+vn(p/0.7)*0.12*fw(0.7,fp);
   return mix(mix(hg,hs,snow),strata,rock);
@@ -2563,8 +2943,22 @@ void main(){
   vec3 col=vec3(0.5*r);
   col*=mix(vec3(1.0),mix(vec3(0.93,0.98,1.07),vec3(1.0),clamp(r,0.0,1.0)),snow*(1.0-rock)); // snow shade goes blue
   col*=1.0-0.22*texture2D(uWell,uv).r*snow;
+  // Grazing light picks up ice grains. Rough powder has a wider reflection.
+  vec3 viewDir=normalize(uCam-vP);
+  float grazing=pow(1.-clamp(dot(viewDir,Np),0.,1.),4.);
+  float sheen=pow(max(0.,dot(Np,normalize(viewDir+uSun))),mix(54.,12.,uPowder*(1.-groom)));
+  // Hard wind crust has a narrower reflection than deposited powder.
+  float scoured=smoothstep(.18,.62,length(N.xy))*(1.-groom)*(1.-uPowder*.68);
+  float ice=pow(max(0.,dot(Np,normalize(viewDir+uSun))),102.);
+  float ripple=vn(vec2(dot(p,uWind)*2.8,dot(p,vec2(-uWind.y,uWind.x))*.43));
+  col+=snow*(1.-rock)*scoured*fw(.62,fp)*(
+     vec3(.12,.15,.19)*ice+vec3(.025,.032,.043)*(ripple-.5));
+  float scatter=pow(max(0.,dot(-viewDir,uSun)),4.)*uPowder;
+  col+=vec3(.025,.039,.065)*scatter*snow*(1.-rock)*(1.-groom);
+  col+=snow*(1.-rock)*smoothstep(.0,.32,dot(Np,uSun))*
+       (vec3(.044,.053,.065)*grazing+vec3(.08,.076,.067)*sheen);
   float k=uK*(1.0-smoothstep(380.0,950.0,vD));
-  k*=smoothstep(0.0,0.06,uv.x)*smoothstep(0.0,0.06,uv.y)*smoothstep(1.0,0.94,uv.x)*smoothstep(1.0,0.94,uv.y);
+  k*=smoothstep(0.0,0.06,uv.x)*smoothstep(0.0,0.06,uv.y)*(1.0-smoothstep(0.94,1.0,uv.x))*(1.0-smoothstep(0.94,1.0,uv.y));
   vec3 o=mix(vec3(0.5),col,k);
   float sh=shadowAt(vP)*uShadowK*(1.0-smoothstep(480.0,740.0,vD));
   o*=mix(vec3(1.0),amb/(max(dot(Np,uSun),0.0)+amb)*vec3(0.9,0.97,1.1),sh); // in shadow only the blue skylight is left
@@ -2574,21 +2968,21 @@ const HERO_SPARK_FS=HERO_COMMON+`
 void main(){
   vec2 uv=(vP.xy-uBox.xy)/uBox.z; float snow=texture2D(uMask,uv).a; vec4 ax=texture2D(uAux,uv);
   float fp=max(length(fwidth(vP.xy)),0.004); vec3 N=normalize(vN);
-  float fade=uSpark*snow*smoothstep(0.32,0.07,fp)*(1.0-0.6*ax.r)*smoothstep(0.75,0.85,N.z);
+  float fade=uSpark*snow*(1.0-smoothstep(0.07,0.32,fp))*(1.0-0.6*ax.r)*smoothstep(0.75,0.85,N.z);
   if (fade<0.01) discard;
   float cs=0.16; vec2 c=floor(vP.xy/cs); float hs=h12(c);
   if (hs<0.9) discard;
   vec2 r2=vec2(h12(c+17.3),h12(c+41.1))-0.5;
-  vec2 fc=fract(vP.xy/cs)-0.5-r2*0.5; float dot_=smoothstep(0.2,0.04,length(fc)/max(1.0,fp/cs*0.8));
+  vec2 fc=fract(vP.xy/cs)-0.5-r2*0.5; float dot_=1.0-smoothstep(0.04,0.2,length(fc)/max(1.0,fp/cs*0.8));
   vec3 gn=normalize(N+vec3(r2*1.4,0.0)), V=normalize(uCam-vP), Hh=normalize(uSun+V);
-  float s=pow(max(dot(gn,Hh),0.0),180.0)*dot_*fade*3.5*(1.0-shadowAt(vP)*uShadowK);
+  float s=smoothstep(.02,.32,dot(N,uSun))*pow(max(dot(gn,Hh),0.0),180.0)*dot_*fade*3.5*(1.0-shadowAt(vP)*uShadowK);
   gl_FragColor=vec4(vec3(1.0,0.97,0.92)*s,1.0);
 }`;
 function heroInit(){
   const mk=()=>{ const c=document.createElement('canvas'); c.width=c.height=HERO_TEX; const t=new THREE.CanvasTexture(c); t.colorSpace=THREE.NoColorSpace; t.generateMipmaps=false; t.minFilter=THREE.LinearFilter; return t; };
   hero.mask=mk(); hero.aux=mk(); hero.well=mk();
   hero.U={uCam:{value:new THREE.Vector3()}, uSun:{value:new THREE.Vector3(0,0,1)}, uBox:{value:new THREE.Vector3()}, uWind:{value:new THREE.Vector2(0.8,0.6)},
-    uK:{value:1}, uSpark:{value:1}, uLift:{value:3.5}, uMask:{value:hero.mask}, uAux:{value:hero.aux},
+    uK:{value:1}, uSpark:{value:1}, uPowder:{value:0}, uLift:{value:3.5}, uMask:{value:hero.mask}, uAux:{value:hero.aux},
     uShadow:{value:null}, uShadowM:{value:new THREE.Matrix4()}, uShadowK:{value:0}, uShTexel:{value:1/2048}, uWell:{value:hero.well}};
   { const d=new THREE.DataTexture(new Uint8Array([255,255,255,255]),1,1); d.needsUpdate=true; hero.U.uShadow.value=d; }
   if (HQ){ const SZ=2048; hero.rt=new THREE.WebGLRenderTarget(SZ,SZ,{depthBuffer:true});
@@ -2634,7 +3028,7 @@ function heroAux(){ // groomed runs: R = groomed, GB = the run's direction (cord
 function heroStep(budget){ // drape the next patch on Mapbox's rendered terrain, a few rows per frame
   const J=hero.job, N=HERO_N, t0=performance.now();
   while (J.j<=N && performance.now()-t0<budget){
-    for (let i=0;i<=N;i++){ const x=J.cx-HERO_P/2+HERO_P*i/N, y=J.cy+HERO_P/2-HERO_P*J.j/N, o=(J.j*(N+1)+i)*3;
+    for (let i=0;i<=N;i++){ const x=J.cx+HERO_P*patchOffset(i/N), y=J.cy-HERO_P*patchOffset(J.j/N), o=(J.j*(N+1)+i)*3;
       const mx=O.x+x*S, my=O.y-y*S, lng=mx*360-180, lat=Math.atan(Math.sinh(Math.PI*(1-2*my)))*180/Math.PI;
       let h=map.queryTerrainElevation([lng,lat]); if (h==null){ J.miss++; h=elev(lng,lat)*fx.ex; }
       J.pos[o]=x; J.pos[o+1]=y; J.pos[o+2]=h; }
@@ -2653,7 +3047,7 @@ hero.frame=function(){
   const p=map.getFreeCameraOptions().position; if (!p) return;
   const cx=(p.x-O.x)/S, cy=-(p.y-O.y)/S, cz=p.z/S; fx.camU.value.set(cx,cy,cz);
   // detailed firs around the camera
-  if (forest.near && groups.forest.visible){
+  if (forest.near?.visible && groups.forest.visible){
     if (!forest.nearCtr || Math.hypot(cx-forest.nearCtr[0],cy-forest.nearCtr[1])>45) nearForest(cx,cy);
   }
   if (!hero.on || !snow.blocks.length){ if (hero.mesh) hero.mesh.visible=hero.spark.visible=false; return; }
@@ -2664,12 +3058,12 @@ hero.frame=function(){
   { const fd=Math.min(SHADOW_R*0.55,Math.max(150,agl*1.2)), fx_=cx+Math.sin(b)*fd, fy_=cy+Math.cos(b)*fd, fl=toLL(fx_,fy_); hero.focus=[fx_,fy_,ground(fl.lng,fl.lat)]; }
   if (!hero.job && (!hero.ctr || Math.hypot(tx-hero.ctr[0],ty-hero.ctr[1])>240 || (hero.retry && performance.now()>hero.retry)))
     hero.job={cx:tx, cy:ty, j:0, miss:0, pos:new Float32Array((HERO_N+1)**2*3)};
-  if (hero.job) heroStep(hero.ctr?3:40);
+  if (hero.job) heroStep(hero.ctr?3:9);
   if (hero.castDirty && hero.ctr && !hero.job) heroCasters();
   if (hero.maskDirty && hero.ctr && performance.now()-hero.maskT>150){ heroMask(); hero.maskDirty=false; hero.maskT=performance.now(); }
   const U=hero.U; U.uCam.value.set(cx,cy,cz); U.uSun.value.copy(sun.position).normalize();
-  U.uK.value={day:1,dawn:0.85,dusk:0.8,night:0.35}[fx.light]??1; U.uSpark.value={day:1,dawn:0.7,dusk:0.55,night:0}[fx.light]??0;
-  U.uLift.value=2.5*fx.ex;
+  U.uK.value={day:1,dawn:0.85,dusk:0.8,night:0.58}[fx.light]??1; U.uSpark.value={day:1,dawn:0.7,dusk:0.55,night:0.07}[fx.light]??0;
+  U.uLift.value=2.5*fx.ex; U.uPowder.value=smooth(5,80,snow.depth);
 };
 
 // ---- sun shadows: trees, skiers, lifts and rocks are drawn into a depth map from the sun, and the ground layer
@@ -2698,7 +3092,7 @@ function heroCasters(){
 }
 function heroShadow(r,gl){
   if (!hero.U) return;
-  const K=(hero.rt && hero.mesh.visible && hero.focus)?({day:1,dawn:0.85,dusk:0.85,night:0}[fx.light]??0):0;
+  const K=(budget.level<2 && hero.rt && hero.mesh.visible && hero.focus)?({day:1,dawn:0.85,dusk:0.85,night:0.38}[fx.light]??0):0;
   hero.U.uShadowK.value=K; if (!K) return;
   const sd=hero.U.uSun.value, C=hero.sc, f=hero.focus;
   C.position.set(f[0]+sd.x*4500,f[1]+sd.y*4500,f[2]+sd.z*4500); C.up.set(0,0,1); C.lookAt(f[0],f[1],f[2]); C.updateMatrixWorld();
@@ -2712,10 +3106,20 @@ function heroShadow(r,gl){
 }
 
 // ---------- realistic look ----------
-// Hides the map graphics (run & lift lines, labels, markers, webcam cones), shows the groomed runs as faint strips
-// of corduroy instead, keeps skiers true to size, and adds a gentle film grade + vignette. ?real starts in it.
-const REAL_HIDE=['run-areas','run-glow','run-case','run-line','run-stripe','run-arrows','run-names','lift-names','lift-ends','lift-shadow','lift-line','cam-cone','cam-cone-edge','road-label','road-mark'];
+// Keep separate overlay choices for Landscape and Trail Map. The first
+// Landscape visit starts clean, and each switch swaps the saved choices.
+const landscapeControls=new Map(['runs','runnames','cams','peaks'].map(name=>[
+  document.querySelector('[data-l='+name+']'),false
+]));
+const REAL_HIDE=['lift-names','lift-ends','lift-shadow','lift-line','lift-hit','road-label','road-mark'];
 function setReal(on){
+  document.getElementById('landscape').setAttribute('aria-pressed',String(!!on));
+  if(!!on!==!!fx.real){
+    for(const [input,checked] of landscapeControls){
+      landscapeControls.set(input,input.checked);
+      input.checked=checked;
+    }
+  }
   fx.real=!!on; document.documentElement.classList.toggle('real',fx.real);
   const t=document.getElementById('realTog'); if (t) t.checked=fx.real;
   if (!document.getElementById('vig')){ const v=document.createElement('div'); v.id='vig'; map.getCanvasContainer().after(v); }
@@ -2727,7 +3131,9 @@ function setReal(on){
       'line-width':['interpolate',['exponential',2],['zoom'],12,0.8,18,48],'line-blur':['interpolate',['exponential',2],['zoom'],12,1,18,16]}});
   map.setLayoutProperty('run-groom','visibility',fx.real?'visible':'none');
   if (fx.real){ for (const id of REAL_HIDE) map.getLayer(id)&&map.setLayoutProperty(id,'visibility','none'); if (typeof closeCam==='function') closeCam(); if (typeof clearSel==='function') clearSel(); }
-  else { for (const l of ['runs','runnames','lifts','cams','town']){ const c=document.querySelector('[data-l='+l+']'); if (c && c.onchange) c.onchange(); } applyVis(); }
+  else for(const name of ['lifts','town'])document.querySelector('[data-l='+name+']').onchange();
+  for(const input of landscapeControls.keys())input.onchange();
+  applyVis();
   map.triggerRepaint();
 }
 window.setReal=setReal;
@@ -2747,7 +3153,13 @@ function treeLook(sh){
 float th4(vec2 p){ vec3 q=fract(vec3(p.xyx)*0.1031); q+=dot(q,q.yzx+33.33); return fract((q.x+q.y)*q.z); }
 void main() {`).replace('#include <begin_vertex>',`#include <begin_vertex>
   { vec2 ip=instanceMatrix[3].xy; float sp=th4(ip*0.731), s2=th4(ip*1.37+5.1); vSnag=0.0;
-    if (aPart>0.5){ float an=atan(transformed.y,transformed.x);
+    if (aPart>0.5){
+      // Loaded boughs droop at their tips, with sheltered growth on one side.
+      float radius=length(transformed.xy);
+      float shelter=dot(transformed.xy,vec2(.8,.6))/(radius+.01);
+      transformed.z-=radius*(.06+.22*uDeep)*(.8+.4*s2);
+      transformed.xy*=1.+.13*shelter*smoothstep(1.,6.,transformed.z);
+      float an=atan(transformed.y,transformed.x);
       transformed.xy*=1.0+0.13*sin(transformed.z*0.85+s2*40.0)+0.09*sin(an*3.0+sp*30.0+transformed.z*0.3); }
     if (sp>0.975){ vSnag=1.0; if (aPart>0.5) transformed.xy*=0.12; else { transformed.z*=3.0; transformed.xy*=0.8; } }
     else if (sp>0.83){ transformed.xy*=1.22; transformed.z*=0.9; }
@@ -2767,12 +3179,13 @@ void main() {`).replace('#include <begin_vertex>',`#include <begin_vertex>
 const sky={sun:null, U:null};
 function buildSun(){
   if (sky.sun) return;
-  sky.U={uCol:{value:new THREE.Color(1,0.95,0.85)}, uK:{value:1}};
+  sky.U={uMoon:{value:0},uCol:{value:new THREE.Color(1,0.95,0.85)}, uK:{value:1}};
   const m=new THREE.ShaderMaterial({uniforms:sky.U, transparent:true, depthWrite:false, depthTest:true, blending:THREE.AdditiveBlending,
     vertexShader:'varying vec2 vU; void main(){ vU=position.xy; gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.0); }',
-    fragmentShader:`uniform vec3 uCol; uniform float uK; varying vec2 vU;
-      void main(){ float r=length(vU); float disc=smoothstep(0.05,0.038,r), glow=exp(-r*11.0)*0.5+exp(-r*3.5)*0.16;
-        gl_FragColor=vec4((mix(uCol,vec3(1.0),0.25)*disc*1.1+uCol*glow)*uK*smoothstep(1.0,0.75,r),1.0); }`});
+    fragmentShader:`uniform vec3 uCol; uniform float uK,uMoon; varying vec2 vU;
+      void main(){ float r=length(vU); float disc=1.-smoothstep(.014,.021,r);
+        float glow=mix(exp(-r*11.)*.5+exp(-r*3.5)*.16,exp(-r*24.)*.17,uMoon);
+        gl_FragColor=vec4((mix(uCol,vec3(1.0),0.25)*disc*1.1+uCol*glow)*uK*(1.-smoothstep(.75,1.,r)),1.0); }`});
   sky.sun=new THREE.Mesh(new THREE.PlaneGeometry(2,2),m); sky.sun.frustumCulled=false; sky.sun.renderOrder=-10; sky.sun.visible=false; scene.add(sky.sun);
 }
 
@@ -2962,7 +3375,7 @@ function pSize(gl,W,H){
   post.W=W; post.H=H;
 }
 function postRender(gl){
-  if (!post.on || !post.ok || !fx.ready) return;
+  if (budget.level || !post.on || !post.ok || !fx.ready) return;
   const fb=gl.getParameter(gl.FRAMEBUFFER_BINDING), vp=gl.getParameter(gl.VIEWPORT);
   try {
     if (!post.P) pInit(gl);
@@ -3004,14 +3417,14 @@ window.postFX=on=>{ post.on=!!on; map.triggerRepaint(); }; // console switch for
 
 // ---- per frame / per time of day
 const LOOK4={
-  day:  {sun:[1,0.96,0.88], sunK:0.9, deep:[0.02,0.13,0.29], glint:1,   win:0,    lit:0,    bk:0.32, th:0.9},
-  dawn: {sun:[1,0.72,0.5],  sunK:1,   deep:[0.05,0.08,0.19], glint:1,   win:0.55, lit:0.3,  bk:0.5,  th:0.78},
-  dusk: {sun:[1,0.6,0.36],  sunK:1,   deep:[0.05,0.06,0.16], glint:1,   win:0.75, lit:0.45, bk:0.55, th:0.75},
-  night:{sun:[0.6,0.7,1],   sunK:0,   deep:[0.01,0.02,0.05], glint:0.1, win:1,    lit:0.6,  bk:0.85, th:0.5},
+  day:  {sun:[1,0.96,0.88], sunK:0.9, deep:[0.02,0.13,0.29], glint:1,   win:0,    lit:0,    bk:0.12, th:0.94},
+  dawn: {sun:[1,0.72,0.5],  sunK:1,   deep:[0.05,0.08,0.19], glint:1,   win:0.55, lit:0.3,  bk:0.31, th:0.82},
+  dusk: {sun:[1,0.6,0.36],  sunK:1,   deep:[0.05,0.06,0.16], glint:1,   win:0.75, lit:0.45, bk:0.34, th:0.8},
+  night:{sun:[0.65,0.78,1],  sunK:.86,   deep:[0.01,0.02,0.05], glint:0.1, win:1,    lit:0.6,  bk:0.46, th:0.59},
 };
 function look4Light(name){
   const L=LOOK4[name]||LOOK4.day, F=WINTER_FOG[name]||WINTER_FOG.day;
-  if (sky.U){ sky.U.uCol.value.setRGB(...L.sun); sky.U.uK.value=L.sunK; }
+  if (sky.U){ sky.U.uCol.value.setRGB(...L.sun); sky.U.uK.value=L.sunK; sky.U.uMoon.value=name==='night'?1:0; }
   if (lake.U){ lake.U.uSunCol.value.setRGB(...L.sun); lake.U.uDeep.value.setRGB(...L.deep); lake.U.uGlint.value=L.glint;
     lake.U.uSkyH.value.set(F.color).convertLinearToSRGB(); lake.U.uSkyZ.value.set(F['high-color']).convertLinearToSRGB(); lake.U.uFog.value.set(F.color).convertLinearToSRGB(); }
   town3d.U.uWin.value=L.win; town3d.U.uLit.value=L.lit; post.bk=L.bk; post.th=L.th;
@@ -3019,7 +3432,7 @@ function look4Light(name){
 }
 function look4Frame(dt){
   const c=fx.camU.value, pitch=map.getPitch(), z=map.getZoom();
-  if (sky.sun){ const on=fx.light!=='night' && pitch>35; sky.sun.visible=on;
+  if (sky.sun){ const on=pitch>35; sky.sun.visible=on;
     if (on){ const d=sun.position.clone().normalize(), D=6000, R=D*Math.tan(15*Math.PI/180);
       sky.sun.position.set(c.x+d.x*D,c.y+d.y*D,c.z+d.z*D); sky.sun.up.set(0,0,1); sky.sun.lookAt(c); sky.sun.scale.set(R,R,1); } }
   town3d.group.visible=!!document.querySelector('[data-l=town]')?.checked && z>12.5;
@@ -3993,10 +4406,10 @@ function wireFollow(){
   map.on('dragstart',e=>{ if (follow.s && e.originalEvent) stopFollow(); });
   document.getElementById('fstop').onclick=stopFollow;
   document.getElementById('fpov').onclick=e=>{ e.currentTarget.blur(); toggleFP(); };
-  document.getElementById('immX').onclick=e=>{ e.currentTarget.blur(); if (freeSkiGame.play) leaveFreeSki(); else stopFollow(); };
+  if(!freeSkiGame.play)document.getElementById('immX').onclick=stopFollow;
   document.getElementById('fctl').onclick=()=>{ const s=follow.s, l=follow.ll; if (!s || !l) return;
     const ll=toLL(l[0],l[1]), h=follow.fh??0, yaw=Math.atan2(Math.cos(h),-Math.sin(h)); // map heading (x east, y north) -> Free Ski yaw (x east, z south)
-    const q=new URLSearchParams({play:'1', at:[ll.lng.toFixed(6),ll.lat.toFixed(6),yaw.toFixed(3)].join(','), col:(s.col>>>0).toString(16).padStart(6,'0')});
+    const q=new URLSearchParams({play:'1',light:state.light, at:[ll.lng.toFixed(6),ll.lat.toFixed(6),yaw.toFixed(3)].join(','), col:(s.col>>>0).toString(16).padStart(6,'0')});
     location.href=location.pathname+'?'+q; };
   addEventListener('keydown',e=>{
     if (freeSkiGame.play&&!freeSkiGame.browsing) return;
@@ -4012,7 +4425,7 @@ const LIGHTS={
   day:  {hemi:1.6,sun:2.2,sunCol:0xffffff,sky:0xdfe9ff,cloud:0xffffff,lights:false,em:0},
   dawn: {hemi:0.9,sun:1.6,sunCol:0xffb98a,sky:0xc8b8e8,cloud:0xffd9c4,lights:true,em:0.1},
   dusk: {hemi:0.7,sun:1.4,sunCol:0xff9a5a,sky:0xb79ad6,cloud:0xf7b9a0,lights:true,em:0.15},
-  night:{hemi:0.25,sun:0.15,sunCol:0x9fb4ff,sky:0x506aa8,cloud:0x45506b,lights:true,em:0.35},
+  night:{hemi:0.38,sun:0.32,sunCol:0x9fb4ff,sky:0x506aa8,cloud:0x45506b,lights:true,em:0.35},
 };
 function setLight(name){
   const L=LIGHTS[name]; fx.light=name;
@@ -4020,11 +4433,12 @@ function setLight(name){
   { const S_=SUNS[name]; // the same sun the snow lighting was computed with
     if (S_){ const az=S_[0]*Math.PI/180, al=S_[1]*Math.PI/180; sun.position.set(Math.sin(az)*Math.cos(al), Math.cos(az)*Math.cos(al), Math.sin(al)); }
     else sun.position.set(-0.5,-0.6,0.35); }
-  relight(name); look4Light(name);
+  relight(name); look4Light(name); applySnowLight();
   clouds.forEach(c=>c.material.color.setHex(L.cloud)); if (spray.mesh) spray.mesh.material.color.setHex(L.cloud);
   if (towerLights) towerLights.visible=L.lights && fx.on.lifts;
   mat.cabin.emissive.setHex(0xff3040).multiplyScalar(L.em*2); mat.tram.emissive.setHex(0xfff2d0).multiplyScalar(L.em*2.5);
-  mat.skier.emissive.setRGB(L.em,L.em,L.em);
+  // Reflected skylight on clothing stays much dimmer than lift lamps.
+  mat.skier.emissive.setRGB(.032,.045,.07).multiplyScalar(L.em);
   eggVis();
 }
 
@@ -4184,6 +4598,26 @@ function crowdHiEnd(){
 }
 function crowdMatrix(i,m){ const k=crowd.of?.[i]; if (!k) return false; crowd.sets[crowd.ofK[i]].mesh.getMatrixAt(k-1,m); return true; }
 
+// Terrain may be missing or much coarser than the lift simulation during
+// zoom changes. Keep the vector routes on the same surface as the pistes.
+let terrainAligned=false;
+function syncTerrain(){
+  if(!fx.ready)return;
+  const z=map.getZoom();
+  const samples=z<13&&CAMS.length?CAMS.map(c=>c.ll):[map.getCenter().toArray()];
+  const ready=z>=12.4&&samples.every(ll=>{
+    const h=map.queryTerrainElevation(ll);
+    return h!=null && h>0 && (z>=13 || Math.abs(h-ground(...ll))<150);
+  });
+  if(ready===terrainAligned)return;
+  terrainAligned=ready;
+  applyVis();
+}
+function refreshMarkerHeights(){
+  for(const marker of [...camMarkers,...peakMarkers,...featMarkers])
+    marker.setLngLat(marker.getLngLat());
+  syncTerrain();
+}
 // ---------- Mapbox custom layer ----------
 const layer={
   id:'three-fx', type:'custom', renderingMode:'3d',
@@ -4192,9 +4626,17 @@ const layer={
     if (!fx.ready) return;
     overviewOpacity.value=freeSkiGame.play?1-smooth(15.25,18.5,map.getZoom()):1;
     if (overviewOpacity.value<=0){ fx.last=performance.now(); return; }
-    const now=performance.now(), dt=Math.min(0.1,(now-fx.last)/1000); fx.last=now;
+    const now=performance.now(), elapsed=now-fx.last, dt=Math.min(0.1,elapsed/1000); fx.last=now;
+    const previous=budget.level;
+    budget.sample(elapsed,fx.ready&&!document.hidden&&map.isMoving());
+    if((previous===2)!==(budget.level===2)){
+      forest.cell=null;
+      refreshGroves();
+    }
     animate(dt);
-    groups.forest.visible=fx.on.forest && map.getZoom()>12.4;
+    groups.forest.visible=fx.on.forest && map.getZoom()>11.6;
+  if(forest.mesh)forest.mesh.visible=map.getZoom()>12.4;
+  if(forest.near)forest.near.visible=map.getZoom()>12.4;
   groups.rocks.visible=fx.on.rocks && map.getZoom()>12.4;
   groups.landmarks.visible=!!document.querySelector('[data-l=town]')?.checked && map.getZoom()>13.6;
   groups.moguls.visible=fx.on.moguls && snow.on && mogul.hU.value>0.05 && map.getZoom()>13.4;
@@ -4215,18 +4657,20 @@ const layer={
 
 function rebuild(){ hero.reset(); buildLifts(); buildSkiers(); buildClouds(); buildLandmarks(); buildOverviewLandcover(); buildMoguls(); buildEggs(); buildSun(); if (!freeSkiGame.play) buildTown3D(); buildLake(); prepareOverviewFade(); setLight(fx.light); applyVis(); }
 function applyVis(){
-  groups.lifts.visible=fx.on.lifts; groups.skiers.visible=fx.on.skiers; groups.clouds.visible=fx.on.clouds;
-  groups.forest.visible=fx.on.forest && map.getZoom()>12.4;
+  groups.lifts.visible=terrainAligned&&fx.on.lifts; groups.skiers.visible=terrainAligned&&fx.on.skiers; groups.clouds.visible=fx.on.clouds;
+  groups.forest.visible=fx.on.forest && map.getZoom()>11.6;
+  if(forest.mesh)forest.mesh.visible=map.getZoom()>12.4;
+  if(forest.near)forest.near.visible=map.getZoom()>12.4;
   if (towerLights) towerLights.visible=LIGHTS[fx.light].lights && fx.on.lifts;
   // with 3D cables on, the draped lift line becomes a soft ground track
   // with 3D lifts on, the red line lives in the air; the ground keeps only a faint cable shadow
-  if (map.getLayer('lift-line')) map.setLayoutProperty('lift-line','visibility', fx.on.lifts?'none':'visible');
-  if (!freeSkiGame.play && map.getLayer('lift-shadow')) map.setPaintProperty('lift-shadow','line-opacity', fx.on.lifts?0.22:0.45);
+  if (map.getLayer('lift-line')) map.setLayoutProperty('lift-line','visibility', (fx.real||groups.lifts.visible||!document.querySelector('[data-l=lifts]').checked)?'none':'visible');
+  if (!freeSkiGame.play && map.getLayer('lift-shadow')) map.setPaintProperty('lift-shadow','line-opacity', groups.lifts.visible?0.22:0.45);
   map.triggerRepaint();
 }
 
 async function init(){
-  if (typeof map==='undefined' || !map || !data || !map.getLayer('lift-line')) return setTimeout(init,250);
+  await layersReady;
   const om=mapboxgl.MercatorCoordinate.fromLngLat(ORIGIN,0);
   O=om; S=om.meterInMercatorCoordinateUnits();
   fx.L=new THREE.Matrix4().makeTranslation(O.x,O.y,0).scale(new THREE.Vector3(S,-S,S));
@@ -4234,6 +4678,13 @@ async function init(){
   await freeSkiGame.whenBrowsing();
   await loadDEM();
   await freeSkiGame.whenBrowsing();
+  fx.light=state.light;
+  for(const c of document.querySelectorAll('[data-fx]'))fx.on[c.dataset.fx]=c.checked;
+  if(!document.querySelector('[data-l=lifts]').checked){
+    fx.on.lifts=false;
+    document.querySelector('[data-fx=lifts]').checked=false;
+  }
+  snow.on=document.querySelector('[data-l=snowcover]').checked; snow.view=state.view;
   // point every run downhill on the real terrain so the chevrons show the fall line
   let flipped=0;
   for (const f of data.runs.features){
@@ -4242,8 +4693,8 @@ async function init(){
     if (elev(...c[0]) < elev(...c.at(-1))-2){ c.reverse(); flipped++; }
   }
   if (flipped) map.getSource('runs').setData(data.runs);
-  setDepth(snow.depth);
-  buildSnow();
+  setDepth(snow.depth); applySnow();
+  buildSnow().catch(error=>{console.error('Snow generation failed',error);status('Snow detail unavailable. Reload to retry.');});
   const dIn=document.getElementById('depth');
   dIn.addEventListener('input',()=>{ setLive(false); setDepth(+dIn.value); });
   document.querySelectorAll('.presets button').forEach(b=>b.addEventListener('click',()=>{ setLive(false); dIn.value=b.dataset.d; setDepth(+b.dataset.d); }));
@@ -4254,21 +4705,34 @@ async function init(){
   map.addLayer({...layer, slot:'top'}); addCloudShade(); if (post.on && !freeSkiGame.play) map.addLayer({...postLayer, slot:'top'});
   // labels always draw last: above the 3D forest, lifts, skiers and clouds
   for (const id of ['lift-ends','run-names','lift-names']) if (map.getLayer(id)) map.moveLayer(id);
+  map.on('moveend',refreshGroves);
   map.on('move',()=>{ fx.moveT=performance.now(); }); fx.moveT=performance.now();
   fx.ready=true; fx.last=performance.now(); map.triggerRepaint();
+  map.on('move',syncTerrain);
+  map.on('moveend',refreshMarkerHeights);
+  let markerFrame=0;
+  map.on('sourcedata',e=>{
+    if(e.sourceId!=='dem'||markerFrame)return;
+    markerFrame=requestAnimationFrame(()=>{markerFrame=0;refreshMarkerHeights();});
+  });
+  syncTerrain();
   wireEggs();
   wireFollow();
   document.getElementById('realTog')?.addEventListener('change',e=>setReal(e.target.checked));
-  if (/[?&]real\b/.test(location.search)) setReal(true);
+  const landscape=document.getElementById('landscape');
+  for(const name of ['town','peaks'])document.querySelector('[data-l='+name+']').addEventListener('change',()=>applyVis());
+  landscape.disabled=false;
+  landscape.onclick=()=>setReal(!fx.real);
+  if(!freeSkiGame.play&&(new URLSearchParams(location.search).has('real')||document.getElementById('realTog').checked))setReal(true);
 
   document.querySelectorAll('[data-fx]').forEach(inp=>inp.addEventListener('change',()=>{ fx.on[inp.dataset.fx]=inp.checked; applyVis(); }));
   document.getElementById('fxs').addEventListener('input',e=>{ fx.speed=+e.target.value; document.getElementById('fxsv').textContent=fx.speed+'×'; fx.last=performance.now(); map.triggerRepaint(); });
-  document.querySelectorAll('#timebar button').forEach(b=>b.addEventListener('click',()=>{ setLight(b.dataset.t); applySnowLight(); map.triggerRepaint(); }));
+  document.querySelectorAll('#timebar button').forEach(b=>b.addEventListener('click',()=>{ setLight(b.dataset.t); map.triggerRepaint(); }));
   let tmr; document.getElementById('ex').addEventListener('input',e=>{ clearTimeout(tmr); tmr=setTimeout(()=>{ fx.ex=+e.target.value; rebuild(); },180); });
   // keep effects when the user toggles the lift layer itself
   document.querySelector('[data-l=lifts]').addEventListener('change',e=>{ const c=document.querySelector('[data-fx=lifts]'); c.checked=e.target.checked; fx.on.lifts=e.target.checked; applyVis(); });
 }
-init();
+init().catch(error=>{console.error('Map effects failed',error);status('Map effects unavailable');});
 </script>
 </body>
 </html>

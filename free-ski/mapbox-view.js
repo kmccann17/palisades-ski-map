@@ -17,7 +17,7 @@ export function createMapboxView(map,scene,chaseCamera,world,town){
   const snow=addSnowDetail(map,scene,mountainLight.day.azimuth,world);
   function setLight(name){
     const {azimuth,altitude,sky,sun,mapFill,mapKey}=mountainLight[name];
-    snow.setLight(name);
+    snow.setLight(name,azimuth);
     map.setLights([
       {id:'ski-sky',type:'ambient',properties:{color:sky,intensity:mapFill}},
       {id:'ski-sun',type:'directional',properties:{color:sun,intensity:mapKey,
@@ -30,6 +30,8 @@ export function createMapboxView(map,scene,chaseCamera,world,town){
     onAdd(_,gl){
       renderer=new T.WebGLRenderer({canvas:map.getCanvas(),context:gl});
       renderer.autoClear=false;
+      renderer.shadowMap.enabled=true;
+      renderer.shadowMap.type=T.PCFSoftShadowMap;
       renderer.toneMapping=T.ACESFilmicToneMapping;
       renderer.toneMappingExposure=1.02;
     },
@@ -55,6 +57,7 @@ export function createMapboxView(map,scene,chaseCamera,world,town){
       beforeDraw?.(pose.position,following,Number.isFinite(exaggeration)?exaggeration:1);
       renderer.resetState();
       renderer.setViewport(0,0,gl.drawingBufferWidth,gl.drawingBufferHeight);
+      renderer.shadowMap.enabled=following;
       renderer.render(scene,modelCamera);
       if(following)frameObserver?.(pose,point=>point.project(modelCamera));
     },

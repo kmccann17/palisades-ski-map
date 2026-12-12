@@ -3,6 +3,21 @@ import * as T from './vendor/three.module.min.js';
 const cube = new T.BoxGeometry(1,1,1);
 const round = new T.SphereGeometry(1,18,12);
 const pill = new T.CapsuleGeometry(1,1,3,10);
+// Camber and sidecut, with the flat running surface at the contact solver's
+// reference height. Tip and tail rocker begin outside the sampled contact span.
+function skiShape(bottom,top){
+  const g=new T.BoxGeometry(1,1,1,1,1,36),p=g.attributes.position;
+  for(let i=0;i<p.count;i++){
+    const z=p.getZ(i)*1.85+.075;
+    const tip=Math.max(0,(z-.75)/.25),tail=Math.max(0,(-z-.735)/.115);
+    const lift=.119*tip*tip+.034*tail*tail;
+    const width=(.093+.032*z*z)*(1-.49*tip**6-.2*tail**4);
+    p.setXYZ(i,p.getX(i)*width,(p.getY(i)>0?top:bottom)+lift,z);
+  }
+  g.computeVertexNormals();
+  return g;
+}
+const skiBase=skiShape(-.0285,.008),skiDeck=skiShape(.008,.021);
 const thighRest = new T.Vector3(0,-.381,.135);
 const shinRest = new T.Vector3(0,-.359,-.108);
 const thighLength = thighRest.length();
@@ -17,7 +32,7 @@ function finish(color,metalness=0) {
 }
 function part(parent,geometry,color,x,y,z,w,h,d,metal=0) {
   const m=new T.Mesh(geometry,finish(color,metal));
-  m.position.set(x,y,z); m.scale.set(w,h,d); m.castShadow=true;
+  m.position.set(x,y,z); m.scale.set(w,h,d); m.castShadow=true; m.receiveShadow=true;
   parent.add(m); return m;
 }
 function group(parent,x=0,y=0,z=0) {
@@ -82,9 +97,8 @@ export function makeSkier(jacket='#e96331',pants='#223e48',accent='#e7fa58') {
     box(ankle,'#202f38',0,-.133,.05,.155,.037,.313);
     for(const h of [-.045,.014])box(ankle,'#a2aaa3',0,h,.113,.127,.018,.048);
     const ski=group(rig,s*.163,.052,0);
-    box(ski,'#16343c',0,-.009,.02,.111,.039,1.72);
-    box(ski,accent,0,.013,.02,.112,.016,1.69);
-    const tip=box(ski,accent,0,.065,.921,.108,.03,.19);tip.rotation.x=-.43;
+    part(ski,skiBase,'#16343c',0,0,0,1,1,1);
+    part(ski,skiDeck,accent,0,0,0,1,1,1);
     box(ski,'#173d40',0,.027,.63,.105,.011,.17);
     box(ski,'#173d40',0,.027,-.63,.105,.011,.12);
     for(const z of [-.16,.17])box(ski,'#43515a',0,.064,z,.093,.066,.09);
@@ -124,7 +138,7 @@ export function makeSkier(jacket='#e96331',pants='#223e48',accent='#e7fa58') {
       const reach=Math.min(foot.length(),thighLength+shinLength-.0001);
       axis.copy(foot).normalize();
       const along=(thighLength**2-shinLength**2+reach**2)/(2*reach);
-      const bend=Math.sqrt(thighLength**2-along**2);
+      const bend=Math.sqrt(Math.max(0,thighLength**2-along**2));
       kneeDirection.set(0,0,1).addScaledVector(axis,-axis.z).normalize();
       kneeDirection.multiplyScalar(bend).addScaledVector(axis,along);
       shinDirection.copy(axis).multiplyScalar(reach).sub(kneeDirection).normalize();

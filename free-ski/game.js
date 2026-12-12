@@ -72,8 +72,13 @@ async function main(el,integration){
     renderer.toneMapping=T.ACESFilmicToneMapping;renderer.toneMappingExposure=1.02;
   }
   const chase=chaseCamera(cam,world,{distanceScale:mapbox?1.42:1});
-  const landscape=scenery(scene,world,{mapbox}),liftScenery=liftsScene(scene,world),snow=snowEffects(scene,world,mapView?.ground),sound=mountainSound();
+  const landscape=scenery(scene,world,{mapbox}),liftScenery=liftsScene(scene,world),sound=mountainSound();
   const skier=makeSkier(jacket);scene.add(skier.root);
+  const headlamp=new T.SpotLight(0xe4f2ff,0,27,.36,.7,1.6);
+  headlamp.visible=false;
+  scene.add(headlamp,headlamp.target);
+  let nightSkiing=false;
+  const snow=snowEffects(scene,world,mapView?.ground,skier.skis);
   const gate=new T.Group(),gatePoles=[];
   gate.visible=false;scene.add(gate);
   const post=new T.CylinderGeometry(.075,.105,1.45,8);
@@ -264,7 +269,7 @@ async function main(el,integration){
     integration.connect({
       zoomBy:amount=>setZoom(zoomTarget+amount),
       returnToSkier:()=>setZoom(0),
-      setLight(name){mapView.setLight(name);landscape.setLight(name);skierShadow.setLight(name);},
+      setLight(name){nightSkiing=name==="night";mapView.setLight(name);landscape.setLight(name);snow.setLight(name);skierShadow.setLight(name);},
       showScenery(kind,on){landscape.show(kind,on);integration.map.triggerRepaint();},
       nearbyTrails(){
         const nearest=availableRuns.map(run=>({name:run.name,distance:run.path.project(p.x,p.z).distance}))
@@ -419,6 +424,15 @@ async function main(el,integration){
     skier.root.position.set(x,display.y+.035,z);skier.root.rotation.set(landPitch,yaw,landRoll,'YXZ');
     const plant=seat<.02&&display.air<.02&&display.fall<.02?skiContact?.plant:undefined;
     skier.pose({...display,seat:p.lift?.cabin?0:seat,pulse:Math.sin(time*5)*tuck},plant);
+    headlamp.visible=nightSkiing&&seat<.05&&display.fall<.1;
+    if(headlamp.visible){
+      const ahead=9;
+      // Keep the light in front of the helmet as the torso leans and tucks.
+      skier.sightPoints[1].localToWorld(headlamp.position.set(0,.21,.30));
+      const tx=x+dx*ahead,tz=z+dz*ahead;
+      headlamp.target.position.set(tx,mapView.ground(tx,tz)??world.height(tx,tz),tz);
+      headlamp.intensity=47;
+    }
     skierShadow?.update(display);
     if(snap){lookYaw=0;lookPitch=0;}
     if(!drag){lookYaw*=Math.exp(-dt*4);lookPitch*=Math.exp(-dt*4);}
